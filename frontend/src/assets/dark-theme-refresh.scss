@@ -1,0 +1,323 @@
+/* Final dark-mode visual pass. Keep this file after the shared and light themes. */
+body.app-dark-theme,
+body.app-dark-extend-theme {
+  --text-primary: #eef3f5;
+  --text-secondary: #bdc8cd;
+  --text-muted: #94a2a9;
+  --text-disabled: rgba(189, 200, 205, 0.46);
+  --surface-card: rgba(22, 28, 40, 0.72);
+  --surface-inner: rgba(31, 39, 53, 0.58);
+  --surface-control: rgba(13, 19, 29, 0.74);
+  --surface-hover: rgba(242, 168, 196, 0.1);
+  --surface-elevated: rgba(18, 23, 34, 0.94);
+  --border-subtle: rgba(225, 235, 239, 0.12);
+  --border-default: rgba(205, 219, 224, 0.18);
+  --table-header-bg: rgba(31, 39, 52, 0.84);
+  --table-row-hover-bg: rgba(242, 168, 196, 0.08);
+  --accent-primary: #efa8c3;
+  --accent-primary-hover: #ffc0d6;
+  --accent-soft: rgba(239, 168, 195, 0.13);
+
+  background-color: #080d15 !important;
+  background-image:
+    linear-gradient(105deg, rgba(7, 10, 18, 0.73) 0%, rgba(9, 15, 25, 0.59) 42%, rgba(7, 12, 22, 0.67) 100%),
+    linear-gradient(180deg, rgba(21, 16, 30, 0.12), rgba(4, 10, 18, 0.24)),
+    url("./anime-bg-dark.jpg") !important;
+  background-position: center 42% !important;
+  background-size: cover !important;
+  background-repeat: no-repeat !important;
+  background-attachment: fixed !important;
+}
+
+body.app-dark-theme:not(.app-dark-extend-theme) #app-mount-point::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 0 224px;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(135deg, rgba(19, 26, 38, 0.2), rgba(9, 15, 24, 0.08) 48%, rgba(22, 17, 30, 0.16)),
+    rgba(8, 13, 22, 0.16);
+}
+
+body.app-dark-theme:not(.app-dark-extend-theme) #app-mount-point > * {
+  position: relative;
+  z-index: 1;
+}
+
+body.app-dark-theme #app-mount-point,
+body.app-dark-extend-theme #app-mount-point {
+  color: var(--text-primary);
+
+  :is(.global-app-container, .main-content) {
+    background: transparent !important;
+  }
+
+  :is(.app-header-wrapper, .left-sidebar) {
+    background: linear-gradient(180deg, rgba(13, 16, 26, 0.93), rgba(9, 13, 22, 0.9)) !important;
+    border-color: rgba(229, 218, 227, 0.1) !important;
+    backdrop-filter: saturate(82%) blur(24px) !important;
+    -webkit-backdrop-filter: saturate(82%) blur(24px) !important;
+  }
+
+  .app-header-wrapper {
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28) !important;
+  }
+
+  .left-sidebar {
+    box-shadow: 12px 0 34px rgba(0, 0, 0, 0.3), inset -1px 0 rgba(255, 255, 255, 0.04) !important;
+  }
+
+  :is(.sidebar-item, .nav-button) {
+    color: #bdc8cd !important;
+  }
+
+  :is(.sidebar-item, .nav-button):hover {
+    color: #eef3f5 !important;
+    background: rgba(255, 255, 255, 0.06) !important;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.035) !important;
+  }
+
+  :is(.sidebar-item-active, .nav-button-active),
+  :is(.sidebar-item-active, .nav-button-active) * {
+    color: #fff4f8 !important;
+    background: linear-gradient(90deg, rgba(239, 168, 195, 0.18), rgba(239, 168, 195, 0.08)) !important;
+    box-shadow: inset 3px 0 0 rgba(239, 168, 195, 0.78), inset 0 0 0 1px rgba(239, 168, 195, 0.08) !important;
+  }
+
+  :is(.global-card-container-shadow, .card-panel, .ant-card, .CardWrapper, .new-card-list) {
+    background:
+      linear-gradient(145deg, rgba(35, 42, 56, 0.72), rgba(17, 23, 34, 0.68)) !important;
+    border: 1px solid var(--border-subtle) !important;
+    box-shadow: 0 16px 38px rgba(0, 0, 0, 0.25), 0 2px 8px rgba(0, 0, 0, 0.16), inset 0 1px rgba(255, 255, 255, 0.075) !important;
+    backdrop-filter: saturate(82%) blur(22px) !important;
+    -webkit-backdrop-filter: saturate(82%) blur(22px) !important;
+  }
+
+  :is(.card-panel, .ant-card, .CardWrapper):hover {
+    border-color: rgba(239, 225, 233, 0.17) !important;
+    box-shadow: 0 20px 44px rgba(0, 0, 0, 0.3), 0 3px 10px rgba(0, 0, 0, 0.18), inset 0 1px rgba(255, 255, 255, 0.085) !important;
+  }
+
+  :is(.content-box, .inner-card-wrapper, .action-btn-item, .between-menus-container, .file-breadcrumbs) {
+    background: var(--surface-inner) !important;
+    border-color: var(--border-subtle) !important;
+    backdrop-filter: saturate(90%) blur(14px) !important;
+    -webkit-backdrop-filter: saturate(90%) blur(14px) !important;
+  }
+
+  :is(.card-panel-title, .ant-card-head-title, .ant-modal-title, .ant-drawer-title, h1, h2, h3, h4) {
+    color: var(--text-primary) !important;
+  }
+
+  :is(.ant-typography-secondary, .text-secondary, .overview-item__title, .status-header__title, .empty-description, .ant-empty-description, .ant-form-item-extra, .ant-form-item-explain, .breadcrumbs) {
+    color: var(--text-secondary) !important;
+  }
+
+  :is(.ant-input, .ant-input-affix-wrapper, .ant-input-number, .ant-select-selector, .ant-picker, .ant-segmented, .ant-btn-default:not(.ant-btn-dangerous)) {
+    background: var(--surface-control) !important;
+    color: var(--text-primary) !important;
+    border-color: var(--border-default) !important;
+    box-shadow: inset 0 1px rgba(255, 255, 255, 0.045) !important;
+    backdrop-filter: saturate(90%) blur(14px) !important;
+    -webkit-backdrop-filter: saturate(90%) blur(14px) !important;
+  }
+
+  :is(.ant-input, .ant-input-affix-wrapper, .ant-input-number, .ant-select-selector, .ant-picker):hover {
+    border-color: rgba(239, 168, 195, 0.42) !important;
+  }
+
+  :is(.ant-input::placeholder, .ant-select-selection-placeholder, .ant-picker-input > input::placeholder) {
+    color: var(--text-muted) !important;
+  }
+
+  :is(.ant-select-selection-item, .ant-input, .ant-input-affix-wrapper input, .ant-select-arrow, .ant-input-suffix) {
+    color: var(--text-primary) !important;
+    -webkit-text-fill-color: var(--text-primary) !important;
+  }
+
+  :is(.ant-table, .ant-table-container, .ant-table-content, .ant-table-body) {
+    background: rgba(10, 15, 24, 0.28) !important;
+  }
+
+  .ant-table-thead > tr > th {
+    background: var(--table-header-bg) !important;
+    color: #d3dde1 !important;
+    border-color: var(--border-subtle) !important;
+  }
+
+  .ant-table-tbody > tr > td,
+  .ant-table-placeholder > td,
+  .ant-table-expanded-row > td,
+  .ant-table-summary > tr > td {
+    background: rgba(16, 23, 33, 0.68) !important;
+    color: var(--text-primary) !important;
+    border-color: var(--border-subtle) !important;
+  }
+
+  .ant-table-tbody > tr:hover > td {
+    background: rgba(43, 38, 51, 0.78) !important;
+  }
+
+  :is(.ant-empty, .market-filter, .market-filters, .instance-list-toolbar, .instances-toolbar, .toolbar) {
+    color: var(--text-secondary) !important;
+  }
+
+  .ant-empty {
+    padding: 24px 28px !important;
+    background: rgba(17, 24, 36, 0.42);
+    border: 1px solid rgba(226, 236, 240, 0.09);
+    border-radius: 8px;
+    box-shadow: inset 0 1px rgba(255, 255, 255, 0.04);
+  }
+
+  :is(.ant-modal-content, .ant-drawer-content, .ant-dropdown-menu, .ant-popover-inner, .ant-select-dropdown, .ant-picker-panel-container, .ant-notification-notice) {
+    background: var(--surface-elevated) !important;
+    border-color: var(--border-subtle) !important;
+    backdrop-filter: saturate(88%) blur(22px) !important;
+    -webkit-backdrop-filter: saturate(88%) blur(22px) !important;
+  }
+
+  .CardWrapper:has(.menu-body) {
+    overflow: hidden;
+  }
+
+  .CardWrapper:has(.menu-body) .menu-body {
+    background: transparent !important;
+  }
+
+  .CardWrapper:has(.menu-body) .left-menu {
+    background: rgba(12, 17, 27, 0.64) !important;
+    border-right: 1px solid var(--border-subtle) !important;
+  }
+
+  .CardWrapper:has(.menu-body) .right-content {
+    background: rgba(25, 32, 44, 0.28) !important;
+  }
+
+  .CardWrapper:has(.menu-body) .content-box {
+    background: transparent !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  .left-menu .btn {
+    color: var(--text-secondary) !important;
+    background: transparent !important;
+    border: 1px solid transparent !important;
+  }
+
+  .left-menu .btn:hover {
+    color: var(--text-primary) !important;
+    background: rgba(255, 255, 255, 0.055) !important;
+    border-color: rgba(255, 255, 255, 0.05) !important;
+  }
+
+  .left-menu .btn.isActive {
+    color: #fff1f6 !important;
+    background: linear-gradient(90deg, rgba(239, 168, 195, 0.16), rgba(239, 168, 195, 0.055)) !important;
+    border-color: rgba(239, 168, 195, 0.12) !important;
+    box-shadow: inset 3px 0 0 rgba(239, 168, 195, 0.72) !important;
+  }
+
+  /* Instance list reads as one workspace instead of controls floating over artwork. */
+  .instance-list-page {
+    position: relative;
+  }
+
+  .instance-list-page > .ant-row {
+    align-content: flex-start;
+    padding: 14px;
+    background: linear-gradient(145deg, rgba(24, 31, 43, 0.56), rgba(12, 18, 28, 0.5));
+    border: 1px solid rgba(225, 235, 239, 0.1);
+    border-radius: 8px;
+    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.22), inset 0 1px rgba(255, 255, 255, 0.045);
+    backdrop-filter: saturate(82%) blur(20px);
+    -webkit-backdrop-filter: saturate(82%) blur(20px);
+  }
+
+  .instance-list-page > .ant-row > .ant-col > .between-menus-container {
+    min-height: 58px;
+    padding: 8px 12px;
+    background: rgba(12, 18, 28, 0.44) !important;
+    border: 1px solid rgba(225, 235, 239, 0.08) !important;
+    border-radius: 7px;
+    box-shadow: inset 0 1px rgba(255, 255, 255, 0.035);
+  }
+
+  .instance-list-page > .ant-row > .ant-col.flex-col {
+    min-height: clamp(360px, 58vh, 660px);
+    padding: 54px 24px !important;
+    background:
+      linear-gradient(180deg, rgba(28, 36, 50, 0.3), rgba(14, 20, 31, 0.46));
+    border: 1px solid rgba(225, 235, 239, 0.075);
+    border-radius: 8px;
+  }
+
+  .instance-list-page > .ant-row > .ant-col.flex-col .ant-empty {
+    min-width: min(360px, 88vw);
+    background: rgba(11, 17, 27, 0.54);
+  }
+
+}
+
+body:is(.app-dark-theme, .app-dark-extend-theme) {
+  .create-group-modal :is(.ant-modal-content, .ant-modal-header, .ant-modal-body) {
+    color: var(--text-primary) !important;
+    background: rgba(12, 17, 27, 0.96) !important;
+  }
+
+  .create-group-modal :is(.ant-modal-title, .ant-modal-close, .ant-modal-close-x) {
+    color: var(--text-primary) !important;
+  }
+
+  #app-mount-point :is(.ant-input::placeholder, .ant-input-affix-wrapper input::placeholder) {
+    color: #aebac0 !important;
+    -webkit-text-fill-color: #aebac0 !important;
+    opacity: 1 !important;
+  }
+
+  :is(.ant-tour .ant-tour-content, .ant-tour-content, .ant-tour-inner) {
+    color: var(--text-primary) !important;
+    background: rgba(12, 17, 27, 0.96) !important;
+    border: 1px solid var(--border-subtle) !important;
+    box-shadow: 0 22px 54px rgba(0, 0, 0, 0.46) !important;
+    backdrop-filter: saturate(88%) blur(22px) !important;
+    -webkit-backdrop-filter: saturate(88%) blur(22px) !important;
+  }
+
+  :is(.ant-tour-title, .ant-tour-description, .ant-tour-close, .ant-tour-indicator) {
+    color: var(--text-primary) !important;
+  }
+
+  .ant-tour-arrow::before {
+    background: rgba(12, 17, 27, 0.96) !important;
+  }
+}
+
+@media (max-width: 768px) {
+  body.app-dark-theme,
+  body.app-dark-extend-theme {
+    background-image:
+      linear-gradient(115deg, rgba(6, 10, 18, 0.72), rgba(7, 13, 22, 0.67)),
+      url("./anime-bg-dark.jpg") !important;
+  }
+
+  body.app-dark-theme #app-mount-point,
+  body.app-dark-extend-theme #app-mount-point {
+    :is(.global-card-container-shadow, .card-panel, .ant-card, .CardWrapper, .new-card-list) {
+      background: rgba(20, 27, 39, 0.8) !important;
+    }
+
+    .instance-list-page > .ant-row {
+      padding: 8px;
+    }
+
+    .instance-list-page > .ant-row > .ant-col.flex-col {
+      min-height: 420px;
+      padding: 36px 12px !important;
+    }
+  }
+}

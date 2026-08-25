@@ -1,0 +1,643 @@
+/* Final light-theme contract. Keep all light surfaces readable over artwork. */
+body.app-light-theme,
+body.app-light-extend-theme {
+  --background-color: #eef4f7;
+  --background-color-white: rgba(250, 253, 255, 0.82);
+  --drag-background-color: rgba(239, 246, 249, 0.9);
+  --new-card-list-background-color: rgba(250, 253, 255, 0.82);
+  --new-card-list-background-color-menu: rgba(246, 250, 252, 0.94);
+  --float-box-bg-color: rgba(250, 253, 255, 0.94);
+  --bottom-nav-background-color: rgba(248, 252, 254, 0.92);
+  --bottom-nav-background-color-hover: rgba(200, 92, 126, 0.1);
+  --login-panel-bg: rgba(250, 253, 255, 0.9);
+  --app-header-bg: rgba(250, 246, 249, 0.9);
+  --app-header-bg-extend: rgba(250, 246, 249, 0.94);
+  --app-header-text-color: #66757c;
+  --text-color: #506169;
+  --card-border-color: rgba(103, 127, 139, 0.2);
+  --card-shadow-color: rgba(42, 65, 77, 0.1);
+  --card-shadow-extend-color: rgba(42, 65, 77, 0.16);
+  --card-bottom-background-color: rgba(237, 244, 247, 0.9);
+  --inner-card-hover-bg: rgba(255, 255, 255, 0.96);
+
+  --text-primary: #506169;
+  --text-secondary: #738188;
+  --text-muted: #8b979d;
+  --text-disabled: #adb6bb;
+  --accent-primary: #c85f7e;
+  --accent-primary-hover: #ad4968;
+  --accent-soft: rgba(200, 95, 126, 0.12);
+  --surface-card: rgba(250, 253, 255, 0.84);
+  --surface-inner: rgba(244, 249, 251, 0.82);
+  --surface-control: rgba(255, 255, 255, 0.9);
+  --surface-hover: rgba(200, 95, 126, 0.08);
+  --surface-elevated: rgba(252, 254, 255, 0.96);
+  --border-subtle: rgba(111, 136, 148, 0.16);
+  --border-default: rgba(93, 119, 132, 0.24);
+  --table-header-bg: rgba(241, 246, 248, 0.72);
+  --table-row-hover-bg: rgba(200, 95, 126, 0.055);
+  --status-success: #2f7d63;
+  --status-success-soft: rgba(47, 125, 99, 0.1);
+  --status-warning: #9a681e;
+  --status-warning-soft: rgba(154, 104, 30, 0.11);
+  --status-danger: #b74952;
+  --status-danger-soft: rgba(183, 73, 82, 0.1);
+  --status-info: #52728a;
+  --status-info-soft: rgba(82, 114, 138, 0.1);
+  --status-neutral: #647680;
+  --status-neutral-soft: rgba(100, 118, 128, 0.09);
+
+  color: var(--text-primary);
+}
+
+body.app-light-theme:not(.app-light-extend-theme) {
+  background-color: var(--background-color) !important;
+  background-image:
+    linear-gradient(90deg, rgba(239, 246, 249, 0.84) 0%, rgba(242, 248, 250, 0.66) 38%, rgba(246, 250, 252, 0.46) 100%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(225, 236, 241, 0.12)),
+    url("./anime-bg-light.jpg") !important;
+  background-size: cover !important;
+  background-position: center 38% !important;
+  background-repeat: no-repeat !important;
+  background-attachment: fixed !important;
+}
+
+body.app-light-theme:not(.app-light-extend-theme) #app-mount-point::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 0 224px;
+  z-index: 0;
+  pointer-events: none;
+  background: rgba(239, 246, 249, 0.56);
+}
+
+body.app-light-theme:not(.app-light-extend-theme) #app-mount-point > * {
+  position: relative;
+  z-index: 1;
+}
+
+body.app-light-theme .global-app-container,
+body.app-light-extend-theme .global-app-container,
+body.app-light-theme .main-content,
+body.app-light-extend-theme .main-content {
+  background: transparent !important;
+  background-image: none !important;
+}
+
+body:is(.app-light-theme, .app-light-extend-theme) {
+  .create-group-modal :is(.ant-modal-header, .ant-modal-body) {
+    background: transparent !important;
+  }
+
+  .create-group-modal :is(.ant-modal-title, .ant-modal-close) {
+    color: var(--text-primary) !important;
+  }
+
+  .install-page-container {
+    background: rgba(229, 238, 242, 0.34) !important;
+    backdrop-filter: saturate(105%) blur(5px) !important;
+    -webkit-backdrop-filter: saturate(105%) blur(5px) !important;
+  }
+
+  .install-page-container .install-panel {
+    background: rgba(250, 253, 255, 0.92) !important;
+    border: 1px solid rgba(103, 127, 139, 0.2) !important;
+    box-shadow:
+      0 24px 64px rgba(38, 59, 70, 0.16),
+      0 4px 14px rgba(38, 59, 70, 0.08),
+      inset 0 1px 0 rgba(255, 255, 255, 0.92) !important;
+    backdrop-filter: saturate(110%) blur(18px) !important;
+    -webkit-backdrop-filter: saturate(110%) blur(18px) !important;
+  }
+
+  .install-page-container .language-card {
+    color: var(--text-primary) !important;
+    background: rgba(255, 255, 255, 0.9) !important;
+    border-color: rgba(103, 127, 139, 0.2) !important;
+    box-shadow: 0 3px 10px rgba(38, 59, 70, 0.05) !important;
+  }
+
+  .install-page-container .language-card::before {
+    background: rgba(200, 95, 126, 0.07) !important;
+  }
+
+  .install-page-container .language-card:hover {
+    border-color: rgba(200, 95, 126, 0.38) !important;
+    transform: translateY(-1px);
+  }
+
+  .install-page-container .language-card-active {
+    color: #9f405f !important;
+    background: rgba(200, 95, 126, 0.1) !important;
+    border-color: rgba(200, 95, 126, 0.52) !important;
+  }
+
+  .install-page-container .language-label {
+    color: inherit !important;
+  }
+
+  .install-page-container .final-btn {
+    background: rgba(255, 255, 255, 0.86) !important;
+    border-color: var(--border-default) !important;
+  }
+
+  .install-page-container .final-btn:hover {
+    border-color: rgba(200, 95, 126, 0.42) !important;
+    box-shadow: 0 8px 22px rgba(38, 59, 70, 0.1) !important;
+  }
+
+  .left-sidebar,
+  .app-header-wrapper {
+    background: rgba(250, 246, 249, 0.9) !important;
+    border-color: rgba(167, 126, 143, 0.18) !important;
+    box-shadow: 0 12px 34px rgba(74, 55, 66, 0.09) !important;
+    backdrop-filter: saturate(120%) blur(22px) !important;
+    -webkit-backdrop-filter: saturate(120%) blur(22px) !important;
+  }
+
+  .left-sidebar {
+    border-right-color: rgba(158, 117, 135, 0.22) !important;
+    box-shadow: 12px 0 32px rgba(74, 55, 66, 0.09) !important;
+  }
+
+  :is(.sidebar-item, .nav-button) {
+    color: #68757b !important;
+  }
+
+  :is(.sidebar-item, .nav-button):hover {
+    color: #4d5e66 !important;
+    background: rgba(255, 255, 255, 0.58) !important;
+    box-shadow: inset 0 0 0 1px rgba(166, 126, 143, 0.11) !important;
+  }
+
+  :is(.sidebar-item-active, .nav-button-active, .ant-menu-item-selected) {
+    color: #9f405f !important;
+    background: rgba(255, 255, 255, 0.72) !important;
+    box-shadow:
+      inset 3px 0 0 rgba(200, 95, 126, 0.72),
+      inset 0 0 0 1px rgba(200, 95, 126, 0.13),
+      0 5px 14px rgba(120, 72, 90, 0.06) !important;
+  }
+
+  :is(.sidebar-item, .nav-button) *,
+  :is(.sidebar-item, .nav-button) svg {
+    color: inherit !important;
+    fill: currentColor !important;
+  }
+
+  :is(.card-panel, .global-card-container-shadow, .ant-card, .content-box, .inner-card-wrapper, .new-card-list) {
+    background: rgba(250, 253, 255, 0.86) !important;
+    border: 1px solid var(--border-subtle) !important;
+    box-shadow:
+      0 14px 36px rgba(44, 65, 76, 0.1),
+      0 2px 8px rgba(44, 65, 76, 0.05),
+      inset 0 1px 0 rgba(255, 255, 255, 0.86) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  :is(.card-panel, .global-card-container-shadow, .ant-card):hover {
+    box-shadow:
+      0 18px 42px rgba(44, 65, 76, 0.13),
+      0 3px 10px rgba(44, 65, 76, 0.06),
+      inset 0 1px 0 rgba(255, 255, 255, 0.9) !important;
+  }
+
+  .card-panel:has(.ant-table-wrapper) {
+    background: rgba(250, 253, 255, 0.76) !important;
+    border-color: rgba(111, 136, 148, 0.12) !important;
+    box-shadow:
+      0 8px 24px rgba(44, 65, 76, 0.055),
+      inset 0 1px 0 rgba(255, 255, 255, 0.68) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  .card-panel:has(.ant-table-wrapper):hover {
+    box-shadow:
+      0 10px 28px rgba(44, 65, 76, 0.065),
+      inset 0 1px 0 rgba(255, 255, 255, 0.72) !important;
+  }
+
+  :is(.card-panel-title, .ant-card-head-title, .ant-modal-title, .ant-drawer-title, h1, h2, h3, h4) {
+    color: #45575f !important;
+  }
+
+  :is(.ant-typography, .ant-form-item-label > label, .ant-checkbox-wrapper, .ant-radio-wrapper) {
+    color: var(--text-primary);
+  }
+
+  .menu-body {
+    background: rgba(253, 254, 255, 0.9) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  .menu-body .left-menu {
+    background: rgba(249, 243, 247, 0.9) !important;
+    border-right-color: rgba(165, 123, 141, 0.17) !important;
+    box-shadow: 8px 0 24px rgba(83, 61, 71, 0.045) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  .menu-body .right-content {
+    background: rgba(253, 254, 255, 0.78) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  .left-menu .btn {
+    color: var(--text-secondary) !important;
+  }
+
+  .left-menu .btn .text {
+    color: inherit !important;
+  }
+
+  .left-menu .btn:hover {
+    color: #53656d !important;
+    background: rgba(255, 255, 255, 0.62) !important;
+  }
+
+  .left-menu .btn.isActive {
+    color: #9f405f !important;
+    background: rgba(255, 255, 255, 0.78) !important;
+    box-shadow:
+      inset 3px 0 0 rgba(200, 95, 126, 0.7),
+      0 5px 14px rgba(120, 72, 90, 0.055) !important;
+  }
+
+  :is(.ant-input, .ant-input-affix-wrapper, .ant-input-number, .ant-select-selector, .ant-picker, .ant-btn-default, .ant-segmented) {
+    background: var(--surface-control) !important;
+    border-color: var(--border-default) !important;
+    color: var(--text-primary) !important;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  .ant-btn.ant-btn-default,
+  .mobile-menu-body,
+  .mobile-menu-body :is(.ant-tabs-content-holder, .ant-tabs-content, .ant-tabs-tabpane) {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  :is(.ant-input, .ant-input-affix-wrapper, .ant-input-number, .ant-select-selector, .ant-picker, .ant-btn-default):hover {
+    border-color: rgba(200, 95, 126, 0.48) !important;
+  }
+
+  :is(.ant-input:focus, .ant-input-focused, .ant-input-affix-wrapper-focused, .ant-input-number-focused, .ant-select-focused .ant-select-selector, .ant-picker-focused) {
+    border-color: var(--accent-primary) !important;
+    box-shadow: 0 0 0 3px var(--accent-soft) !important;
+  }
+
+  .ant-btn-primary {
+    background: #c85f7e !important;
+    border-color: #c85f7e !important;
+    box-shadow: 0 7px 18px rgba(170, 67, 99, 0.2) !important;
+  }
+
+  .ant-btn-primary:not(:disabled):hover {
+    background: #ad4968 !important;
+    border-color: #ad4968 !important;
+    box-shadow: 0 9px 22px rgba(170, 67, 99, 0.25) !important;
+  }
+
+  .ant-table-wrapper,
+  .ant-table,
+  .ant-table-container,
+  .ant-table-content {
+    background: transparent !important;
+  }
+
+  .ant-table-container {
+    border-color: rgba(111, 136, 148, 0.1) !important;
+    box-shadow: none !important;
+  }
+
+  .ant-table-thead > tr > th {
+    background: var(--table-header-bg) !important;
+    color: #667780 !important;
+    border-color: rgba(111, 136, 148, 0.11) !important;
+    font-weight: 550 !important;
+  }
+
+  .ant-table-tbody > tr > td {
+    background: rgba(255, 255, 255, 0.34) !important;
+    color: var(--text-primary) !important;
+    border-color: rgba(111, 136, 148, 0.09) !important;
+  }
+
+  .ant-table-tbody > tr:hover > td,
+  .ant-table-row-selected > td {
+    background: var(--table-row-hover-bg) !important;
+  }
+
+  .ant-table-wrapper .ant-table-pagination {
+    margin-block: 12px 2px !important;
+    opacity: 0.82;
+  }
+
+  .ant-empty {
+    width: fit-content;
+    max-width: min(460px, calc(100vw - 48px));
+    margin-inline: auto;
+    padding: 20px 28px;
+    background: transparent !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  :is(.install-option-button, .package-image-container-summary, .log-item, .action-btn-item) {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  .log-item {
+    background: rgba(247, 250, 252, 0.72) !important;
+  }
+
+  :is(.ant-modal-content, .ant-drawer-content, .ant-dropdown-menu, .ant-popover-inner, .ant-select-dropdown, .ant-picker-panel-container, .ant-message-notice-content, .ant-notification-notice, .fab-menu-panel, .fab-ball) {
+    background: var(--surface-elevated) !important;
+    border-color: var(--border-subtle) !important;
+    box-shadow: 0 20px 54px rgba(38, 59, 70, 0.16) !important;
+    backdrop-filter: saturate(120%) blur(24px) !important;
+    -webkit-backdrop-filter: saturate(120%) blur(24px) !important;
+  }
+
+  &.app-light-theme .ant-modal-content,
+  &.app-light-extend-theme .ant-modal-content,
+  &.app-light-theme .ant-drawer-content,
+  &.app-light-extend-theme .ant-drawer-content {
+    background-color: rgba(252, 254, 255, 0.97) !important;
+    background-image: none !important;
+    color: var(--text-primary) !important;
+    border: 1px solid rgba(103, 127, 139, 0.18) !important;
+    box-shadow: 0 26px 72px rgba(28, 48, 59, 0.24) !important;
+  }
+
+  .ant-modal-header,
+  .ant-modal-body,
+  .ant-modal-footer,
+  .ant-drawer-header,
+  .ant-drawer-body {
+    background: transparent !important;
+    color: var(--text-primary) !important;
+  }
+
+  .ant-modal-mask,
+  .ant-drawer-mask {
+    background: rgba(43, 58, 66, 0.34) !important;
+    backdrop-filter: saturate(95%) blur(5px) !important;
+    -webkit-backdrop-filter: saturate(95%) blur(5px) !important;
+  }
+
+  .myself-info-dialog :is(.ant-tag, .profile-code-block) {
+    background-color: rgba(239, 246, 249, 0.96) !important;
+    color: var(--text-primary) !important;
+    border-color: rgba(103, 127, 139, 0.2) !important;
+  }
+
+  .ant-pagination-item-active {
+    background: rgba(200, 95, 126, 0.09) !important;
+    border-color: rgba(200, 95, 126, 0.27) !important;
+  }
+
+  .ant-pagination-item-active a {
+    color: #9f405f !important;
+  }
+
+  :is(.ant-pagination-item, .ant-pagination-prev .ant-pagination-item-link, .ant-pagination-next .ant-pagination-item-link) {
+    background: rgba(255, 255, 255, 0.42) !important;
+    border-color: rgba(111, 136, 148, 0.12) !important;
+    box-shadow: none !important;
+  }
+
+  .ant-pagination-item a {
+    color: var(--text-secondary) !important;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background: rgba(91, 116, 128, 0.3);
+  }
+}
+
+@media (max-width: 992px) {
+  body.app-light-theme:not(.app-light-extend-theme) {
+    background-position: 62% center !important;
+    background-image:
+      linear-gradient(180deg, rgba(240, 247, 250, 0.8), rgba(242, 248, 250, 0.58)),
+      url("./anime-bg-light.jpg") !important;
+  }
+
+  body.app-light-theme:not(.app-light-extend-theme) #app-mount-point::before {
+    inset: 0;
+    background: rgba(239, 246, 249, 0.64);
+  }
+}
+
+@media (max-width: 520px) {
+  body:is(.app-light-theme, .app-light-extend-theme) {
+    :is(.card-panel, .ant-card, .content-box, .inner-card-wrapper) {
+      background: rgba(250, 253, 255, 0.86) !important;
+      backdrop-filter: saturate(108%) blur(12px) !important;
+      -webkit-backdrop-filter: saturate(108%) blur(12px) !important;
+    }
+  }
+}
+
+/* Final specificity lock: legacy commercial glass rules must not split the artwork. */
+body.app-light-theme #app-mount-point :is(.card-panel, .ant-card, .inner-card-wrapper, .new-card-list),
+body.app-light-extend-theme #app-mount-point :is(.card-panel, .ant-card, .inner-card-wrapper, .new-card-list) {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.44), rgba(238, 247, 251, 0.3)) !important;
+  background-color: transparent !important;
+  border-color: rgba(255, 255, 255, 0.72) !important;
+  box-shadow:
+    0 16px 38px rgba(39, 57, 68, 0.12),
+    0 2px 8px rgba(39, 57, 68, 0.05),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    inset 0 -1px 0 rgba(121, 148, 160, 0.08) !important;
+  backdrop-filter: saturate(128%) blur(24px) !important;
+  -webkit-backdrop-filter: saturate(128%) blur(24px) !important;
+}
+
+body.app-light-theme #app-mount-point :is(.card-panel, .ant-card):hover,
+body.app-light-extend-theme #app-mount-point :is(.card-panel, .ant-card):hover {
+  box-shadow:
+    0 10px 26px rgba(45, 65, 75, 0.075),
+    0 2px 4px rgba(45, 65, 75, 0.045) !important;
+}
+
+body.app-light-theme #app-mount-point .card-panel:has(.ant-table-wrapper),
+body.app-light-extend-theme #app-mount-point .card-panel:has(.ant-table-wrapper) {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.54), rgba(241, 248, 252, 0.4)) !important;
+  background-color: transparent !important;
+}
+
+body.app-light-theme #app-mount-point .CardWrapper:has(.menu-body),
+body.app-light-extend-theme #app-mount-point .CardWrapper:has(.menu-body) {
+  border-color: rgba(255, 255, 255, 0.72) !important;
+  overflow: hidden;
+}
+
+body.app-light-theme #app-mount-point .layout-card-col:has(.CardWrapper .menu-body),
+body.app-light-extend-theme #app-mount-point .layout-card-col:has(.CardWrapper .menu-body) {
+  flex: 0 0 90% !important;
+  max-width: 90% !important;
+}
+
+body.app-light-theme #app-mount-point .CardWrapper:has(.menu-body) .menu-body,
+body.app-light-extend-theme #app-mount-point .CardWrapper:has(.menu-body) .menu-body {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+body.app-light-theme #app-mount-point .CardWrapper:has(.menu-body) .left-menu,
+body.app-light-extend-theme #app-mount-point .CardWrapper:has(.menu-body) .left-menu {
+  padding: 14px 12px !important;
+  background: rgba(247, 239, 244, 0.36) !important;
+  border-radius: 0 !important;
+  border-right-color: rgba(159, 117, 136, 0.13) !important;
+  box-shadow: none !important;
+}
+
+body.app-light-theme #app-mount-point .CardWrapper:has(.menu-body) .right-content,
+body.app-light-extend-theme #app-mount-point .CardWrapper:has(.menu-body) .right-content {
+  background: rgba(255, 255, 255, 0.08) !important;
+  box-shadow: none !important;
+}
+
+body.app-light-theme #app-mount-point .CardWrapper:has(.menu-body) .content-box,
+body.app-light-extend-theme #app-mount-point .CardWrapper:has(.menu-body) .content-box {
+  padding: 20px 22px !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+body.app-light-theme #app-mount-point .container > .ant-row > .ant-col:first-child .between-menus-container,
+body.app-light-extend-theme #app-mount-point .container > .ant-row > .ant-col:first-child .between-menus-container {
+  min-height: 60px;
+  padding: 8px 12px;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.42), rgba(239, 247, 250, 0.28));
+  border: 1px solid rgba(255, 255, 255, 0.62);
+  border-radius: 8px;
+  box-shadow:
+    0 10px 26px rgba(44, 65, 76, 0.07),
+    inset 0 1px 0 rgba(255, 255, 255, 0.72);
+  backdrop-filter: saturate(118%) blur(18px);
+  -webkit-backdrop-filter: saturate(118%) blur(18px);
+}
+
+body.app-light-theme #app-mount-point .container > .ant-row > .ant-col:nth-child(2) .between-menus-container,
+body.app-light-extend-theme #app-mount-point .container > .ant-row > .ant-col:nth-child(2) .between-menus-container {
+  min-height: 0;
+  padding: 0 4px;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+body.app-light-theme #app-mount-point :is(.content-box, .mobile-menu-body),
+body.app-light-extend-theme #app-mount-point :is(.content-box, .mobile-menu-body) {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+body.app-light-theme #app-mount-point .ant-btn.ant-btn-default:not(.ant-btn-primary),
+body.app-light-extend-theme #app-mount-point .ant-btn.ant-btn-default:not(.ant-btn-primary) {
+  background: rgba(243, 248, 250, 0.96) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+body.app-light-theme #app-mount-point :is(.ant-input, .ant-input-affix-wrapper, .ant-input-number, .ant-select-selector, .ant-picker, .ant-segmented),
+body.app-light-extend-theme #app-mount-point :is(.ant-input, .ant-input-affix-wrapper, .ant-input-number, .ant-select-selector, .ant-picker, .ant-segmented) {
+  background: rgba(243, 248, 250, 0.96) !important;
+  background-color: rgba(243, 248, 250, 0.96) !important;
+}
+
+body.app-light-theme #app-mount-point .between-menus-container,
+body.app-light-extend-theme #app-mount-point .between-menus-container {
+  min-height: 48px;
+  padding: 4px 10px;
+  box-sizing: border-box;
+  background: rgba(241, 247, 249, 0.58);
+  border-top: 1px solid rgba(105, 128, 139, 0.08);
+  border-bottom: 1px solid rgba(105, 128, 139, 0.12);
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.66);
+}
+
+body.app-light-theme #app-mount-point .between-menus-container:empty,
+body.app-light-extend-theme #app-mount-point .between-menus-container:empty {
+  display: none !important;
+}
+
+body.app-light-theme #app-mount-point .ant-col:has(> .between-menus-container:empty),
+body.app-light-extend-theme #app-mount-point .ant-col:has(> .between-menus-container:empty) {
+  display: none !important;
+}
+
+body.app-light-theme #app-mount-point .ant-empty,
+body.app-light-extend-theme #app-mount-point .ant-empty {
+  padding: 12px 20px !important;
+}
+
+body.app-light-theme #app-mount-point .ant-empty-image,
+body.app-light-extend-theme #app-mount-point .ant-empty-image {
+  margin-bottom: 12px !important;
+  opacity: 0.72;
+}
+
+body.app-light-theme #app-mount-point .ant-empty-description,
+body.app-light-extend-theme #app-mount-point .ant-empty-description {
+  color: #6f7f87 !important;
+}
+
+body.app-light-theme #app-mount-point .ant-empty + .ant-btn,
+body.app-light-extend-theme #app-mount-point .ant-empty + .ant-btn {
+  margin-top: 10px;
+}
+
+body.app-light-theme #app-mount-point .breadcrumbs,
+body.app-light-extend-theme #app-mount-point .breadcrumbs {
+  color: var(--text-muted) !important;
+}
+
+body.app-light-theme #app-mount-point :is(.sidebar-item, .nav-button),
+body.app-light-extend-theme #app-mount-point :is(.sidebar-item, .nav-button) {
+  color: #6c777d !important;
+}
+
+body.app-light-theme #app-mount-point :is(.sidebar-item-active, .nav-button-active),
+body.app-light-extend-theme #app-mount-point :is(.sidebar-item-active, .nav-button-active) {
+  color: #a65470 !important;
+}
+
+body.app-light-theme #app-mount-point :is(.card-panel-title, .ant-card-head-title, h1, h2, h3, h4),
+body.app-light-extend-theme #app-mount-point :is(.card-panel-title, .ant-card-head-title, h1, h2, h3, h4) {
+  color: #45575f !important;
+}
+
+body.app-light-theme #app-mount-point :is(.ant-typography-secondary, .text-secondary),
+body.app-light-extend-theme #app-mount-point :is(.ant-typography-secondary, .text-secondary) {
+  color: var(--text-secondary) !important;
+}
+
+@media (max-width: 768px) {
+  body.app-light-theme #app-mount-point .CardWrapper .mobile-menu-body .content-box,
+  body.app-light-extend-theme #app-mount-point .CardWrapper .mobile-menu-body .content-box {
+    padding: 16px 14px !important;
+    background: transparent !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}

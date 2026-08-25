@@ -1,0 +1,27 @@
+# Default open-source edition. This edition does not include the user center.
+services:
+  web:
+    build:
+      context: .
+      dockerfile: dockerfile/release-web.dockerfile
+    image: symcsmanager-web:latest
+    ports:
+      - "23333:23333"
+    volumes:
+      - ${MCSM_INSTALL_PATH:-./data}/web/data:/opt/mcsmanager/web/data
+      - ${MCSM_INSTALL_PATH:-./data}/web/logs:/opt/mcsmanager/web/logs
+      - ${MCSM_INSTALL_PATH:-./data}/web/public/upload_files:/opt/mcsmanager/web/public/upload_files
+
+  daemon:
+    build:
+      context: .
+      dockerfile: dockerfile/release-daemon.dockerfile
+    image: symcsmanager-daemon:latest
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      - MCSM_DOCKER_WORKSPACE_PATH=${MCSM_INSTALL_PATH:-./data}/daemon/data/InstanceData
+    volumes:
+      - ${MCSM_INSTALL_PATH:-./data}/daemon/data:/opt/mcsmanager/daemon/data
+      - ${MCSM_INSTALL_PATH:-./data}/daemon/logs:/opt/mcsmanager/daemon/logs
+      - /var/run/docker.sock:/var/run/docker.sock

@@ -1,0 +1,123 @@
+@import "./tools.scss";
+
+/* Background-image mode uses the same material system as the normal themes.
+   Extend mode may change contrast, but must never reintroduce opaque panels. */
+.bg-extend-css {
+  .card-panel,
+  .ant-card,
+  .left-menu,
+  .ant-table,
+  .ant-table-cell,
+  .action-btn-item,
+  .inner-card-wrapper,
+  .ant-select-dropdown,
+  .file-breadcrumbs,
+  .ant-pagination-item,
+  .ant-modal-content,
+  .ant-drawer-content,
+  .ant-dropdown-menu,
+  .ant-popover-inner,
+  .ant-picker-panel-container {
+    background-color: var(--level-1-bg-color) !important;
+    border-color: var(--glass-border-color) !important;
+    backdrop-filter: saturate(145%) blur(16px) !important;
+    -webkit-backdrop-filter: saturate(145%) blur(16px) !important;
+  }
+
+  .ant-table-cell,
+  .inner-card-wrapper,
+  .action-btn-item,
+  .file-breadcrumbs {
+    background-color: var(--level-2-bg-color) !important;
+  }
+
+  .ant-btn-default,
+  .ant-input,
+  .ant-input-affix-wrapper,
+  .ant-input-number,
+  .ant-select-selector,
+  .ant-picker {
+    background-color: var(--control-bg-color) !important;
+    border-color: var(--glass-border-color) !important;
+    backdrop-filter: saturate(140%) blur(12px) !important;
+    -webkit-backdrop-filter: saturate(140%) blur(12px) !important;
+  }
+
+  .ant-btn-primary {
+    background: var(--primary-btn-bg) !important;
+    border-color: transparent !important;
+  }
+
+  .ant-btn-dangerous {
+    background-color: var(--danger-btn-bg) !important;
+    border-color: var(--danger-btn-border) !important;
+    color: var(--danger-btn-text) !important;
+  }
+
+  .ant-modal-title,
+  .ant-modal-header,
+  .ant-input-affix-wrapper > .ant-input {
+    background-color: transparent !important;
+  }
+}
+
+.app-light-extend-theme {
+  --level-0-bg-color: rgba(255, 250, 253, .18);
+  --level-1-bg-color: rgba(255, 250, 253, .14);
+  --level-2-bg-color: rgba(255, 255, 255, .10);
+  --control-bg-color: rgba(255, 255, 255, .18);
+  --glass-border-color: rgba(255, 255, 255, .25);
+  --primary-btn-bg: linear-gradient(135deg, #ec4899, #db2777);
+  --danger-btn-bg: rgba(239, 68, 68, .08);
+  --danger-btn-border: rgba(220, 38, 38, .28);
+  --danger-btn-text: #c43838;
+  --background-color-white: var(--level-1-bg-color);
+
+  .app-header-wrapper {
+    background-color: rgba(255, 250, 253, .14) !important;
+  }
+
+  @extend .bg-extend-css;
+}
+
+.app-dark-extend-theme {
+  --level-0-bg-color: rgba(8, 10, 22, .24);
+  --level-1-bg-color: rgba(12, 14, 28, .18);
+  --level-2-bg-color: rgba(255, 255, 255, .045);
+  --control-bg-color: rgba(8, 10, 22, .22);
+  --glass-border-color: rgba(255, 255, 255, .13);
+  --primary-btn-bg: linear-gradient(135deg, #a996d6, #8873bc);
+  --danger-btn-bg: rgba(239, 68, 68, .10);
+  --danger-btn-border: rgba(248, 113, 113, .28);
+  --danger-btn-text: #ffaaaa;
+  --background-color-white: var(--level-1-bg-color);
+
+  @extend .bg-extend-css;
+}
+
+.extend-light-css .breadcrumbs { @extend .text-white-shadow; }
+.extend-dark-css .breadcrumbs { @extend .text-black-shadow; }
+
+/* Terminals never participate in the glass material system. */
+.app-light-extend-theme .terminal-wrapper,
+.app-dark-extend-theme .terminal-wrapper {
+  background: #000 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+@media (max-width: 992px) {
+  .app-light-extend-theme {
+    --level-0-bg-color: rgba(255, 250, 253, .22);
+    --level-1-bg-color: rgba(255, 250, 253, .18);
+    --level-2-bg-color: rgba(255, 255, 255, .12);
+    --app-header-bg: rgba(255, 250, 253, .20);
+  }
+
+  .app-dark-extend-theme {
+    --level-0-bg-color: rgba(8, 10, 22, .30);
+    --level-1-bg-color: rgba(12, 14, 28, .23);
+    --level-2-bg-color: rgba(255, 255, 255, .06);
+    --app-header-bg: rgba(12, 14, 28, .24);
+  }
+}

@@ -1,0 +1,337 @@
+/* Shared visual language for commercial workspaces. */
+:is(.social-shell, .collab-admin, .collab-user, .redeem-root, .user-instance-workspace) {
+  --workspace-line: color-mix(in srgb, var(--border-subtle) 78%, transparent);
+  --workspace-fill: color-mix(in srgb, var(--surface-card) 82%, transparent);
+  --workspace-hover: color-mix(in srgb, var(--accent-soft) 38%, transparent);
+  color: var(--text-primary);
+}
+
+:is(.social-shell, .collab-admin, .collab-user) {
+  padding: 22px !important;
+}
+
+:is(.social-head, .collab-admin .page-head, .collab-user .page-head, .redeem-heading) {
+  align-items: flex-start !important;
+  padding-bottom: 18px;
+  margin-bottom: 0 !important;
+  border-bottom: 1px solid var(--workspace-line);
+}
+
+:is(.social-head, .collab-admin .page-head, .collab-user .page-head, .redeem-heading) h2,
+.redeem-title {
+  margin: 2px 0 4px !important;
+  font-size: 21px !important;
+  font-weight: 650 !important;
+  line-height: 1.35;
+}
+
+:is(.social-head, .collab-admin .page-head, .collab-user .page-head, .redeem-heading) p,
+.redeem-subtitle {
+  max-width: 680px;
+  color: var(--text-secondary) !important;
+  line-height: 1.6;
+}
+
+:is(.social-shell, .collab-admin, .collab-user) .eyebrow {
+  color: var(--text-muted) !important;
+  font-size: 11px !important;
+  font-weight: 650 !important;
+  text-transform: uppercase;
+}
+
+:is(.collab-admin, .collab-user) .summary-strip,
+.redeem-root .redeem-stats {
+  border: 0 !important;
+  background: transparent !important;
+  backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+
+:is(.collab-admin, .collab-user) .summary-strip {
+  gap: 0;
+  margin: 0 0 18px !important;
+  border-bottom: 1px solid var(--workspace-line) !important;
+}
+
+:is(.collab-admin, .collab-user) .summary-strip > div {
+  padding: 17px 18px !important;
+  border-right: 1px solid var(--workspace-line) !important;
+}
+
+:is(.collab-admin, .collab-user) .summary-strip strong,
+.redeem-root .stat-item strong {
+  font-size: 19px !important;
+  font-weight: 650;
+}
+
+:is(.collab-admin, .collab-user) .workspace-tabs > .ant-tabs-nav {
+  margin-bottom: 18px;
+}
+
+:is(.collab-admin, .collab-user) .workspace-tabs > .ant-tabs-nav::before {
+  border-color: var(--workspace-line);
+}
+
+:is(.collab-admin, .collab-user) .surface,
+.social-shell .surface,
+.redeem-root :is(.batch-section, .code-details-section, .batch-card, .stat-item),
+.ticket-card {
+  border-color: var(--workspace-line) !important;
+  border-radius: 6px !important;
+  background: var(--workspace-fill) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+
+:is(.collab-admin, .collab-user) :is(.role-grid, .member-grid, .stack-list, .shared-list, .ticket-list) {
+  gap: 1px !important;
+  overflow: hidden;
+  border: 1px solid var(--workspace-line);
+  border-radius: 6px;
+  background: var(--workspace-line);
+}
+
+:is(.collab-admin, .collab-user) :is(.role-card, .member-card, .workflow-row, .staff-row, .shared-row) {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: var(--workspace-fill) !important;
+}
+
+:is(.collab-admin, .collab-user) :is(.role-card, .member-card, .workflow-row, .staff-row, .shared-row):hover,
+.redeem-root .batch-card:hover,
+.ticket-summary:hover {
+  background: var(--workspace-hover) !important;
+}
+
+:is(.collab-admin, .collab-user) .section-bar,
+:is(.collab-admin, .collab-user) .section-title {
+  margin-bottom: 12px !important;
+}
+
+:is(.collab-admin, .collab-user) :is(.section-bar h3, .section-title h3, .staff-form h3) {
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.social-shell .chat-workspace {
+  margin-top: 18px;
+  overflow: hidden;
+  border: 1px solid var(--workspace-line);
+  border-radius: 6px;
+  background: var(--workspace-fill);
+}
+
+.social-shell .surface {
+  border-top: 0 !important;
+  border-bottom: 0 !important;
+}
+
+.social-shell :is(.conversation-panel, .message-panel, .detail-panel) {
+  background: transparent !important;
+}
+
+.social-shell .conversation-panel {
+  border-left: 0 !important;
+}
+
+.social-shell .detail-panel {
+  border-right: 0 !important;
+}
+
+.social-shell .conversation {
+  margin-top: 2px !important;
+  border-radius: 5px;
+}
+
+.social-shell .conversation:hover {
+  background: var(--workspace-hover) !important;
+}
+
+.social-shell .conversation.active {
+  background: var(--accent-soft) !important;
+  box-shadow: inset 3px 0 var(--accent-primary);
+}
+
+.social-shell .avatar {
+  border-radius: 7px !important;
+  background: color-mix(in srgb, var(--accent-soft) 74%, transparent) !important;
+}
+
+.social-shell .bubble {
+  border-radius: 7px;
+  box-shadow: 0 1px 2px color-mix(in srgb, #000 8%, transparent);
+}
+
+.social-shell .mine .bubble {
+  border-color: color-mix(in srgb, var(--accent-primary) 20%, var(--workspace-line));
+}
+
+.social-shell .contacts-layout {
+  margin-top: 18px;
+  gap: 1px !important;
+  overflow: hidden;
+  border: 1px solid var(--workspace-line);
+  border-radius: 6px;
+  background: var(--workspace-line);
+}
+
+.social-shell .contact-panel {
+  border: 0 !important;
+  border-radius: 0 !important;
+}
+
+.social-shell .moments-layout {
+  margin-top: 18px;
+}
+
+.social-shell .moment {
+  margin-bottom: 1px !important;
+  border-radius: 0 !important;
+}
+
+.redeem-root .redeem-heading {
+  align-items: center !important;
+}
+
+.redeem-root .redeem-stats {
+  margin-left: auto;
+}
+
+.redeem-root .stat-item {
+  min-width: 70px !important;
+  padding: 5px 10px !important;
+  border: 0 !important;
+}
+
+.redeem-root .batch-section {
+  padding: 0 !important;
+  overflow: hidden;
+}
+
+.redeem-root .section-heading {
+  padding: 16px 18px 12px;
+  margin: 0 !important;
+  border-bottom: 1px solid var(--workspace-line);
+}
+
+.redeem-root .section-icon {
+  width: 30px !important;
+  height: 30px !important;
+  border: 0 !important;
+}
+
+.redeem-root .batch-list {
+  gap: 0 !important;
+}
+
+.redeem-root .batch-card {
+  border: 0 !important;
+  border-bottom: 1px solid var(--workspace-line) !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+}
+
+.redeem-root .batch-card:last-child {
+  border-bottom: 0 !important;
+}
+
+.redeem-root .batch-counts > div {
+  background: transparent !important;
+  border-left: 1px solid var(--workspace-line);
+}
+
+.ticket-card {
+  overflow: hidden;
+}
+
+.ticket-summary {
+  min-height: 72px;
+  transition: background-color .16s ease;
+}
+
+.ticket-detail {
+  background: color-mix(in srgb, var(--surface-inner) 54%, transparent);
+}
+
+.ticket-card .message {
+  border: 1px solid var(--workspace-line) !important;
+  border-radius: 7px;
+  background: var(--workspace-fill) !important;
+}
+
+.user-instance-workspace .redeem-bar {
+  max-width: none;
+  padding: 14px 16px;
+  margin-bottom: 1px;
+  border: 1px solid var(--workspace-line);
+  border-radius: 6px 6px 0 0;
+  background: var(--workspace-fill);
+}
+
+.user-instance-workspace .redeem-bar .ant-input-group-wrapper {
+  max-width: 460px;
+}
+
+.user-instance-workspace .ant-table-wrapper {
+  overflow: hidden;
+  border: 1px solid var(--workspace-line);
+  border-radius: 0 0 6px 6px;
+}
+
+@media (max-width: 800px) {
+  :is(.social-shell, .collab-admin, .collab-user) {
+    padding: 10px !important;
+  }
+
+  :is(.social-head, .collab-admin .page-head, .collab-user .page-head, .redeem-heading) {
+    padding-bottom: 12px;
+  }
+
+  :is(.collab-admin, .collab-user) .summary-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  :is(.collab-admin, .collab-user) .summary-strip > div {
+    padding: 12px !important;
+  }
+
+  :is(.collab-admin, .collab-user) :is(.role-grid, .member-grid, .stack-list, .shared-list, .ticket-list) {
+    display: flex !important;
+    flex-direction: column;
+  }
+
+  .social-shell .chat-workspace,
+  .social-shell .contacts-layout,
+  .social-shell .moments-layout {
+    margin-top: 10px;
+  }
+
+  .social-shell .chat-workspace {
+    border-radius: 0;
+  }
+
+  .social-shell .contacts-layout {
+    display: flex !important;
+    flex-direction: column;
+    border-radius: 0;
+  }
+
+  .redeem-root .redeem-heading {
+    align-items: stretch !important;
+  }
+
+  .redeem-root .redeem-stats {
+    margin-left: 0;
+  }
+
+  .redeem-root .batch-section,
+  .redeem-root .code-details-section,
+  .user-instance-workspace :is(.redeem-bar, .ant-table-wrapper) {
+    border-radius: 0 !important;
+  }
+
+  .ticket-summary {
+    padding: 13px !important;
+  }
+}
