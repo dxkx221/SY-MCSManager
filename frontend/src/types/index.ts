@@ -107,6 +107,7 @@ export interface Settings {
   ssoClientId: string;
   ssoClientSecret: string;
   ssoCallbackUrl: string;
+  terminalMarqueeText?: string;
   // Brand / basic info
   brandName?: string;
   brandOwner?: string;

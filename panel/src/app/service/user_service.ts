@@ -41,6 +41,31 @@ class UserSubsystem {
     return instance;
   }
 
+  async importAccount(config: {
+    userName: string;
+    passWord: string;
+    passWordType: number;
+    permission: number;
+    registerTime?: string;
+    staffRoleId?: string;
+    staffPermissions?: string[];
+    accountExpiresAt?: number;
+  }): Promise<User> {
+    const instance = new User();
+    instance.uuid = v4().replace(/-/gim, "");
+    instance.userName = config.userName;
+    instance.passWord = config.passWord;
+    instance.passWordType = config.passWordType;
+    instance.permission = config.permission;
+    instance.registerTime = config.registerTime || new Date().toLocaleString();
+    instance.staffRoleId = config.staffRoleId || "";
+    instance.staffPermissions = config.staffPermissions || [];
+    instance.accountExpiresAt = config.accountExpiresAt || 0;
+    this.objects.set(instance.uuid, instance);
+    await Storage.getStorage().store("User", instance.uuid, instance);
+    return instance;
+  }
+
   // Update user detail
   async edit(uuid: string, config: any) {
     const instance = this.getInstance(uuid);

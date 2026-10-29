@@ -29,6 +29,7 @@ import userRouter from "./routers/user_overview_router";
 import announcementRouter from "./routers/announcement_router";
 import collaborationRouter from "./routers/collaboration_router";
 import socialRouter from "./routers/social_router";
+import userMigrationRouter from "./routers/user_migration_router";
 
 export function mountRouters(app: Koa<Koa.DefaultState, Koa.DefaultContext>) {
   const apiRouter = new Router({ prefix: "/api" });
@@ -38,6 +39,7 @@ export function mountRouters(app: Koa<Koa.DefaultState, Koa.DefaultContext>) {
   apiRouter.use(serviceRouter.routes()).use(serviceRouter.allowedMethods());
   apiRouter.use(filemanager_router.routes()).use(filemanager_router.allowedMethods());
   apiRouter.use(businessUserRouter.routes()).use(businessUserRouter.allowedMethods());
+  apiRouter.use(userMigrationRouter.routes()).use(userMigrationRouter.allowedMethods());
   apiRouter.use(loginRouter.routes()).use(loginRouter.allowedMethods());
   apiRouter.use(lowUserRouter.routes()).use(lowUserRouter.allowedMethods());
   apiRouter.use(userRouter.routes()).use(userRouter.allowedMethods());

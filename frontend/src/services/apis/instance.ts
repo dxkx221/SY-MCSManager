@@ -167,6 +167,22 @@ export const updateInstanceConfig = useDefineApi<
   method: "PUT"
 });
 
+export const renameInstance = useDefineApi<
+  {
+    params: {
+      uuid: string;
+      daemonId: string;
+    };
+    data: {
+      nickname: string;
+    };
+  },
+  { instanceUuid: string }
+>({
+  url: "/api/protected_instance/rename",
+  method: "PUT"
+});
+
 export const updateAnyInstanceConfig = useDefineApi<
   {
     params: {

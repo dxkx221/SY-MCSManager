@@ -5,6 +5,8 @@ export default class RedeemCode {
   hours: number = 0;
   maxUses: number = 1;
   usedCount: number = 0;
+  singleUserOnly: boolean = false;
+  redeemedUsers: string[] = [];
   config: string = ""; // JSON: Partial<IGlobalInstanceConfig>
   createdBy: string = "";
   createdAt: number = 0;

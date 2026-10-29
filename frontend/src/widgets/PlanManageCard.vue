@@ -5,13 +5,15 @@ import {
   createRedeemPlan,
   updateRedeemPlan,
   deleteRedeemPlans,
+  rotatePlanSupplyApiToken,
+  disablePlanSupplyApi,
   type RedeemPlanItem
 } from "@/services/apis/redeem";
 import { remoteNodeList } from "@/services/apis";
 import { message, Modal } from "ant-design-vue";
 import { reportErrorMsg } from "@/tools/validator";
-import { onMounted, ref } from "vue";
-import { DeleteOutlined, EditOutlined } from "@ant-design/icons-vue";
+import { computed, onMounted, ref } from "vue";
+import { ApiOutlined, DeleteOutlined, EditOutlined } from "@ant-design/icons-vue";
 import { useDockerNetworkModes } from "@/hooks/useDockerNetworkModes";
 import { t } from "@/lang/i18n";
 
@@ -24,6 +26,13 @@ const plansLoading = ref(false);
 
 const showPlanForm = ref(false);
 const editingPlan = ref<RedeemPlanItem | null>(null);
+const showSupplySettings = ref(false);
+const supplyPlan = ref<RedeemPlanItem | null>(null);
+const supplyToken = ref("");
+const supplyTokenLoading = ref(false);
+const supplyApiEndpoint = computed(() => supplyPlan.value
+  ? window.location.origin + "/api/redeem/supply/" + encodeURIComponent(supplyPlan.value.id)
+  : "");
 const { networkModes, networkModesLoading, loadNetworkModes } = useDockerNetworkModes();
 
 const defaultPlanForm = () => ({
@@ -31,7 +40,7 @@ const defaultPlanForm = () => ({
   productId: 1, daemonId: "", image: "",
   memory: 0, cpu: 0,
   networkMode: "bridge",
-  portsEnabled: false, ports: "",
+  portsEnabled: false, ports: "", extraVolumes: "",
   envEnabled: false, env: "",
   startupCmd: "", stopCmd: "", cwd: "", maxSpace: 0,
   namePrefix: "", nameSuffixType: "userhash", nameSuffixValue: "",
@@ -111,6 +120,7 @@ const openEditPlan = async (plan: RedeemPlanItem) => {
     networkMode: plan.networkMode || "bridge",
     portsEnabled: !!plan.portsEnabled,
     ports: plan.ports || "",
+    extraVolumes: Array.isArray(plan.extraVolumes) ? plan.extraVolumes.join("\n") : "",
     envEnabled: !!plan.envEnabled,
     env: plan.env || "",
     startupCmd: plan.startupCmd || "",
@@ -132,6 +142,94 @@ const handleDaemonChange = async (value: unknown): Promise<void> => {
   await loadNetworkModes(daemonId, planForm.value.networkMode);
 };
 
+const parseExtraVolumes = (raw: string): string[] | null => {
+  const entries = raw.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  if (entries.length > 20 || entries.some((entry) => {
+    const paths = entry.split("|").map((part) => part.trim());
+    return paths.length !== 2 || !paths[0] || !paths[1];
+  })) {
+    message.warning("挂载目录请按“主机路径|容器路径”填写，每行一条，最多 20 条");
+    return null;
+  }
+  return entries.map((entry) => entry.split("|").map((part) => part.trim()).join("|"));
+};
+
+const openSupplySettings = (plan: RedeemPlanItem) => {
+  supplyPlan.value = plan;
+  supplyToken.value = "";
+  showSupplySettings.value = true;
+};
+
+const closeSupplySettings = () => {
+  showSupplySettings.value = false;
+  supplyToken.value = "";
+};
+
+const createOrRotateSupplyToken = async () => {
+  if (!supplyPlan.value) return;
+  supplyTokenLoading.value = true;
+  try {
+    const result = await rotatePlanSupplyApiToken().execute({ data: { id: supplyPlan.value.id } });
+    const token = result.value?.token;
+    if (!token) {
+      message.error(t("PLAN_SUPPLY_API_TOKEN_RESPONSE_ERROR"));
+      return;
+    }
+    supplyToken.value = token;
+    supplyPlan.value.supplyApiEnabled = true;
+    message.success(t("PLAN_SUPPLY_API_ENABLED_SUCCESS"));
+  } catch (err: any) {
+    reportErrorMsg(err);
+  } finally {
+    supplyTokenLoading.value = false;
+  }
+};
+
+const handleGenerateSupplyToken = () => {
+  if (!supplyPlan.value) return;
+  if (supplyPlan.value.supplyApiEnabled) {
+    Modal.confirm({
+      title: t("PLAN_SUPPLY_API_ROTATE_CONFIRM_TITLE"),
+      content: t("PLAN_SUPPLY_API_ROTATE_CONFIRM_CONTENT"),
+      okType: "danger",
+      onOk: createOrRotateSupplyToken
+    });
+    return;
+  }
+  void createOrRotateSupplyToken();
+};
+
+const handleDisableSupplyApi = () => {
+  if (!supplyPlan.value) return;
+  Modal.confirm({
+    title: t("PLAN_SUPPLY_API_DISABLE_CONFIRM_TITLE"),
+    content: t("PLAN_SUPPLY_API_DISABLE_CONFIRM_CONTENT"),
+    okType: "danger",
+    onOk: async () => {
+      supplyTokenLoading.value = true;
+      try {
+        await disablePlanSupplyApi().execute({ data: { id: supplyPlan.value!.id } });
+        supplyPlan.value!.supplyApiEnabled = false;
+        supplyToken.value = "";
+        message.success(t("PLAN_SUPPLY_API_DISABLED_SUCCESS"));
+      } catch (err: any) {
+        reportErrorMsg(err);
+      } finally {
+        supplyTokenLoading.value = false;
+      }
+    }
+  });
+};
+
+const copySupplyToken = async () => {
+  if (!supplyToken.value) return;
+  try {
+    await navigator.clipboard.writeText(supplyToken.value);
+    message.success(t("PLAN_SUPPLY_API_COPIED"));
+  } catch {
+    message.warning(t("PLAN_SUPPLY_API_COPY_MANUAL"));
+  }
+};
 const handleSavePlan = async () => {
   if (!planForm.value.name.trim()) {
     planForm.value.name = planForm.value.image.trim() || "Docker 套餐";
@@ -149,12 +247,15 @@ const handleSavePlan = async () => {
     return;
   }
   planForm.value.productId = planForm.value.productId || 1;
+  const extraVolumes = parseExtraVolumes(planForm.value.extraVolumes);
+  if (extraVolumes === null) return;
+  const planData = { ...planForm.value, extraVolumes };
   try {
     if (editingPlan.value) {
-      await updateRedeemPlan().execute({ data: { id: editingPlan.value.id, ...planForm.value } });
+      await updateRedeemPlan().execute({ data: { id: editingPlan.value.id, ...planData } });
       message.success("套餐已更新");
     } else {
-      await createRedeemPlan().execute({ data: planForm.value });
+      await createRedeemPlan().execute({ data: planData });
       message.success("套餐已创建");
     }
     showPlanForm.value = false;
@@ -205,6 +306,9 @@ onMounted(() => { loadData(); });
             <template v-else-if="column.key === 'actions'">
               <a-button size="small" type="link" @click="openEditPlan(record as RedeemPlanItem)">
                 <EditOutlined />
+              </a-button>
+              <a-button size="small" type="link" @click="openSupplySettings(record as RedeemPlanItem)">
+                <ApiOutlined /> {{ t("PLAN_SUPPLY_API") }}
               </a-button>
               <a-button size="small" type="link" danger @click="handleDeletePlan(record.id)">
                 <DeleteOutlined />
@@ -332,9 +436,20 @@ onMounted(() => { loadData(); });
               />
             </a-form-item>
 
+            <a-form-item label="额外挂载目录（每行一条）">
+              <a-textarea
+                v-model:value="planForm.extraVolumes"
+                placeholder="/srv/shared|/data/shared&#10;/srv/config|/config"
+                :rows="3"
+              />
+              <a-typography-text type="secondary">
+                主机路径|容器路径。主机路径位于所选部署节点；留空则不添加额外挂载。
+              </a-typography-text>
+            </a-form-item>
+
             <!-- 启动/停止/工作目录 -->
-            <a-form-item label="启动命令">
-              <a-input v-model:value="planForm.startupCmd" placeholder="留空使用镜像默认" />
+            <a-form-item label="自定义启动命令">
+              <a-input v-model:value="planForm.startupCmd" placeholder="留空使用镜像默认命令" />
             </a-form-item>
             <a-form-item label="停止命令">
               <a-input v-model:value="planForm.stopCmd" placeholder="留空使用镜像默认" />
@@ -369,6 +484,52 @@ onMounted(() => { loadData(); });
             <a-form-item label="管理员备注">
               <a-input v-model:value="planForm.note" placeholder="管理员备注" />
             </a-form-item>
+          </a-form>
+        </a-modal>
+
+        <a-modal
+          v-model:visible="showSupplySettings"
+          :title="t('PLAN_SUPPLY_API_TITLE')"
+          :footer="null"
+          @cancel="closeSupplySettings"
+        >
+          <a-alert
+            type="info"
+            show-icon
+            :message="t('PLAN_SUPPLY_API_NEW_CODES_INFO')"
+            style="margin-bottom: 16px"
+          />
+          <a-form layout="vertical">
+            <a-form-item :label="t('PLAN_SUPPLY_API_ENDPOINT')">
+              <a-typography-text code>{{ supplyApiEndpoint }}?count=100</a-typography-text>
+              <a-typography-text type="secondary">{{ t("PLAN_SUPPLY_API_COUNT_HINT") }}</a-typography-text>
+            </a-form-item>
+            <a-form-item :label="t('PLAN_SUPPLY_API_AUTH')">
+              <a-typography-text code>{{ t("PLAN_SUPPLY_API_AUTH_HEADER") }}</a-typography-text>
+            </a-form-item>
+            <a-form-item v-if="supplyToken" :label="t('PLAN_SUPPLY_API_TOKEN_ONCE')">
+              <a-input-group compact>
+                <a-input :value="supplyToken" readonly style="width: calc(100% - 90px)" />
+                <a-button @click="copySupplyToken">{{ t("PLAN_SUPPLY_API_COPY") }}</a-button>
+              </a-input-group>
+            </a-form-item>
+            <a-tag v-if="supplyPlan?.supplyApiEnabled" color="green">{{ t("PLAN_SUPPLY_API_ACTIVE") }}</a-tag>
+            <a-space wrap>
+              <a-button type="primary" :loading="supplyTokenLoading" @click="handleGenerateSupplyToken">
+                {{ supplyPlan?.supplyApiEnabled ? t("PLAN_SUPPLY_API_ROTATE") : t("PLAN_SUPPLY_API_GENERATE") }}
+              </a-button>
+              <a-button
+                v-if="supplyPlan?.supplyApiEnabled"
+                danger
+                :loading="supplyTokenLoading"
+                @click="handleDisableSupplyApi"
+              >
+                {{ t("PLAN_SUPPLY_API_DISABLE") }}
+              </a-button>
+            </a-space>
+            <a-typography-paragraph type="secondary" style="margin-top: 16px">
+              {{ supplyToken ? t("PLAN_SUPPLY_API_COPY_TOKEN_NOW") : t("PLAN_SUPPLY_API_TOKEN_STORED_HASH") }}
+            </a-typography-paragraph>
           </a-form>
         </a-modal>
       </div>

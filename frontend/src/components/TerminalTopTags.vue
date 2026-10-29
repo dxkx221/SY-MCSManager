@@ -184,15 +184,28 @@ const cards = computed<PerfCardItem[]>(() => {
 <style scoped lang="scss">
 .perf-cards {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  align-items: center;
+  flex-wrap: nowrap;
+  align-items: stretch;
   gap: 6px;
+  width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  padding-bottom: 2px;
+  scroll-snap-type: x proximity;
+}
+
+.perf-cards::-webkit-scrollbar {
+  display: none;
 }
 
 .perf-card {
   user-select: none;
-  min-width: 170px;
+  min-width: 0;
+  flex: 1 0 168px;
+  width: auto;
+  scroll-snap-align: start;
   height: 48px;
   border-radius: 8px;
   opacity: 0.9;
@@ -208,6 +221,27 @@ const cards = computed<PerfCardItem[]>(() => {
   &:hover {
     box-shadow: 0 4px 12px var(--card-shadow-color);
     transform: translateY(-1px);
+  }
+}
+
+@media (max-width: 768px) {
+  .perf-cards {
+    gap: 8px;
+  }
+
+  .perf-card {
+    flex-basis: 160px;
+    height: 46px;
+  }
+}
+
+@media (max-width: 420px) {
+  .perf-cards {
+    gap: 6px;
+  }
+
+  .perf-card {
+    flex-basis: 150px;
   }
 }
 

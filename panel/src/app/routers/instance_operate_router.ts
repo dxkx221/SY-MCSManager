@@ -38,6 +38,39 @@ router.use(async (ctx, next) => {
 });
 
 // [Low-level Permission]
+// Allow instance owners and collaborators with config permission to rename an instance.
+router.put(
+  "/rename",
+  permission({ level: ROLE.USER }),
+  validator({ query: { daemonId: String, uuid: String }, body: { nickname: String } }),
+  async (ctx) => {
+    try {
+      const daemonId = String(ctx.query.daemonId);
+      const instanceUuid = String(ctx.query.uuid);
+      const nickname = String(ctx.request.body.nickname || "").trim();
+      if (!nickname) throw new Error("Instance name cannot be empty");
+      if (nickname.length > 64) throw new Error("Instance name cannot exceed 64 characters");
+
+      const remoteService = RemoteServiceSubsystem.getInstance(daemonId);
+      const result = await new RemoteRequest(remoteService).request("instance/update", {
+        instanceUuid,
+        config: { nickname }
+      });
+      operationLogger.log("instance_config_change", {
+        daemon_id: daemonId,
+        instance_id: instanceUuid,
+        operator_ip: ctx.ip,
+        operator_name: ctx.session?.["userName"],
+        instance_name: nickname
+      });
+      ctx.body = result;
+    } catch (err) {
+      ctx.body = err;
+    }
+  }
+);
+
+// [Low-level Permission]
 // Enable instance routing
 router.all(
   "/open",

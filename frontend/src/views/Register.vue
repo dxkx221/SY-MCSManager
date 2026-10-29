@@ -15,6 +15,12 @@ import { computed, onMounted, onUnmounted, reactive, ref } from "vue";
 
 const { updateUserInfo, isAdmin } = useAppStateStore();
 
+// Registration is restricted to QQ Mail. Mirrors the server-side rule in
+// login_router.ts so the user gets the message before a round trip.
+const QQ_EMAIL_PATTERN = /^[a-z0-9._-]{3,32}@(qq|vip\.qq|foxmail)\.com$/i;
+const isQqMailbox = (value: string) => QQ_EMAIL_PATTERN.test(value.trim().toLowerCase());
+const QQ_EMAIL_HINT = "仅支持 QQ 邮箱注册，例如 12345678@qq.com";
+
 const regForm = reactive({
   email: "",
   password: "",
@@ -46,8 +52,8 @@ onUnmounted(() => {
 
 const handleSendCode = async () => {
   if (countdown.value > 0) return;
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(regForm.email.trim())) {
-    message.error("请输入正确的邮箱地址");
+  if (!isQqMailbox(regForm.email)) {
+    message.error(QQ_EMAIL_HINT);
     return;
   }
   sendingCode.value = true;
@@ -69,8 +75,8 @@ const handleRegister = async () => {
     message.error("请填写邮箱、密码和验证码");
     return;
   }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(regForm.email.trim())) {
-    message.error("请输入正确的邮箱地址");
+  if (!isQqMailbox(regForm.email)) {
+    message.error(QQ_EMAIL_HINT);
     return;
   }
   if (regForm.password.length < 9 || regForm.password.length > 36) {
@@ -132,18 +138,19 @@ onMounted(async () => {
         <p class="register-sub">{{ pageInfoResult?.brandName ? `创建您的 ${pageInfoResult.brandName} 账号` : '创建您的 神之翼工作室 账号' }}</p>
 
         <div class="register-field mt-24">
-          <label class="register-label">邮箱地址</label>
+          <label class="register-label">QQ 邮箱</label>
           <a-input
             v-model:value="regForm.email"
             size="large"
             type="email"
             autocomplete="email"
-            placeholder="请输入邮箱地址"
+            placeholder="请输入 QQ 邮箱，例如 12345678@qq.com"
           >
             <template #suffix>
               <MailOutlined style="color: rgba(0,0,0,0.35)" />
             </template>
           </a-input>
+          <p class="register-hint">仅支持 @qq.com / @vip.qq.com / @foxmail.com 邮箱</p>
         </div>
 
         <div class="register-field">
@@ -267,6 +274,13 @@ onMounted(async () => {
   font-weight: 500;
   color: #333;
   margin-bottom: 6px;
+}
+
+.register-hint {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: rgba(0, 0, 0, 0.45);
 }
 
 .code-row {

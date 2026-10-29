@@ -102,6 +102,7 @@ const pid = ref<string | undefined>(undefined);
 const mode = ref<"plan" | "custom">("plan");
 const count = ref(1);
 const du = ref("hour"), dv = ref(24), mx = ref(1), nt = ref("");
+const singleUserOnly = ref(true);
 const img = ref(""), mdaemon = ref("");
 const gl = ref(false);
 const gr = ref<{ code?: string; codes?: string[]; count?: number; batch?: RedeemBatchItem } | null>(null);
@@ -196,8 +197,8 @@ const dg = async () => {
   try {
     let cfg: any = {};
     if (usePlan) cfg.planId = pid.value;
-    else cfg = { config: { nickname: img.value.trim(), type: "docker", docker: { image: img.value.trim() } }, daemonId: gdaemon.value, productId: 1 };
-    const data = { hours: gh.value, maxUses: mx.value, config: JSON.stringify(cfg), note: nt.value || undefined, planId: usePlan ? pid.value : undefined };
+    else cfg = { config: { nickname: img.value.trim(), type: "docker", docker: { image: img.value.trim(), memorySwap: 0, memorySwappiness: 0 } }, daemonId: gdaemon.value, productId: 1 };
+    const data = { hours: gh.value, maxUses: mx.value, config: JSON.stringify(cfg), note: nt.value || undefined, planId: usePlan ? pid.value : undefined, singleUserOnly: singleUserOnly.value };
     if (count.value === 1) {
       const r = await createRedeemCode().execute({ data });
       gr.value = r.value ?? null;
@@ -398,6 +399,13 @@ onMounted(async () => {
             <div class="gen-field">
               <div class="gen-label">每码可用次数</div>
               <a-input-number v-model:value="mx" :min="1" :max="9999" style="width:100%" />
+            </div>
+            <div class="gen-field full-field redeem-switch-row">
+              <div>
+                <div class="gen-label">单用户仅兑换一次</div>
+                <div class="gen-hint no-margin">开启后，同一个账号不能反复兑换同一个多次码，适合公益码和卡网批量码。</div>
+              </div>
+              <a-switch v-model:checked="singleUserOnly" />
             </div>
             <div class="duration-preview full-field"><ClockCircleOutlined />最终时长：{{ fh(gh) }}</div>
             <div class="gen-field full-field">
@@ -651,6 +659,19 @@ onMounted(async () => {
   color: var(--text-muted, var(--text-color));
   font-size: 12px;
   margin-left: 8px;
+}
+
+.gen-hint.no-margin { margin-left: 0; }
+
+.redeem-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 12px;
+  background: var(--surface-inner);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
 }
 
 .gen-ok {

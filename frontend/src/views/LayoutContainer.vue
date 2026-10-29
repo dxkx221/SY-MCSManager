@@ -82,7 +82,7 @@ const getAdaptiveSpan = (width: number, breakpoint: "md" | "lg" | "xl" | "xxl") 
         class="layout-card-col"
         :class="{ 'is-order-mode': containerState.isDesignMode }"
         :data-card-type="card.type"
-        :style="{ minHeight: card.height }"
+        :style="{ minHeight: isPhone && card.type === 'Terminal' ? 'auto' : card.height }"
         @mouseenter="() => handleMouseEnter(card.id)"
         @mouseleave="() => handleMouseLeave(card.id)"
       >
@@ -133,7 +133,7 @@ const getAdaptiveSpan = (width: number, breakpoint: "md" | "lg" | "xl" | "xxl") 
           <LayoutCardComponent
             :card="currentLayoutConfig[0]"
             :data-id="currentLayoutConfig[0].id"
-            :style="{ minHeight: currentLayoutConfig[0].height }"
+            :style="{ minHeight: isPhone && currentLayoutConfig[0].type === 'Terminal' ? 'auto' : currentLayoutConfig[0].height }"
           />
         </a-col>
       </a-row>
@@ -151,6 +151,19 @@ const getAdaptiveSpan = (width: number, breakpoint: "md" | "lg" | "xl" | "xxl") 
   }
   .layout-card-col[data-card-type="PLACEHOLDER"] {
     display: none;
+  }
+
+  // The terminal card is sized against the viewport on phones (see Terminal.vue),
+  // so the desktop min-height must not clamp it back down to 600px.
+  .layout-card-col[data-card-type="Terminal"] {
+    min-height: 0 !important;
+  }
+
+  // The cards stacked under the terminal in the mobile flow should not push it
+  // out of view: cap their height instead of letting 200px each stack up.
+  .layout-card-col[data-card-type="InstanceBaseInfo"],
+  .layout-card-col[data-card-type="InstanceManagerBtns"] {
+    min-height: 0 !important;
   }
 }
 </style>

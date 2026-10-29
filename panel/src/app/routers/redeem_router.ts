@@ -14,6 +14,7 @@ import { logger } from "../service/log";
 import redeemPlanService, { planToInstanceConfig, generateInstanceNickname, isolateRedeemDockerWorkspace } from "../service/redeem_plan_service";
 import { planDurationToHours } from "../entity/redeem_plan";
 import redeemService from "../service/redeem_service";
+import { getUserUuid } from "../service/passport_service";
 import { execWithMutexId } from "../utils/sync";
 import userSystem from "../service/user_service";
 
@@ -30,6 +31,20 @@ function normalizePlanNetworkMode(value: unknown): string {
   return networkMode || "bridge";
 }
 
+function normalizePlanExtraVolumes(value: unknown): string[] {
+  if (value == null) return [];
+  if (!Array.isArray(value)) throw new Error("Extra mounts must be a list");
+  if (value.length > 20) throw new Error("A plan can have at most 20 extra mounts");
+  return value.map((entry) => {
+    const line = toText(entry)?.trim() ?? "";
+    const paths = line.split("|").map((part) => part.trim());
+    if (paths.length !== 2 || !paths[0] || !paths[1]) {
+      throw new Error("Each extra mount must use HOST_PATH|CONTAINER_PATH");
+    }
+    return `${paths[0]}|${paths[1]}`;
+  });
+}
+
 function formatDuration(hours: number): string {
   if (hours >= 876000) return "永久";
   if (hours % 8760 === 0) return `${hours / 8760}年`;
@@ -38,6 +53,69 @@ function formatDuration(hours: number): string {
   return `${hours}小时`;
 }
 
+// Public supplier endpoint: each request creates a fresh batch from the selected plan.
+// The consuming card platform expects a bare {"secrets": [...]} document, so this
+// route opts out of the panel's global {status, data, time} envelope.
+router.get("/supply/:id", async (ctx: Koa.ParameterizedContext) => {
+  ctx.state.rawResponse = true;
+  ctx.type = "application/json; charset=utf-8";
+  ctx.set("Cache-Control", "private, no-store");
+
+  const plan = redeemPlanService.getPlan(ctx.params.id);
+  const authorization = ctx.get("authorization");
+  const match = authorization.match(/^Bearer ([a-f0-9]{64})$/i);
+  if (!plan || !match || !redeemPlanService.verifySupplyApiToken(plan, match[1])) {
+    ctx.status = 401;
+    ctx.body = JSON.stringify({ error: "Unauthorized" });
+    return;
+  }
+
+  const requestedCount = Number(ctx.query.count);
+  if (!Number.isSafeInteger(requestedCount) || requestedCount < 0) {
+    ctx.status = 400;
+    ctx.body = JSON.stringify({ error: "count must be a non-negative integer" });
+    return;
+  }
+  if (requestedCount === 0) {
+    ctx.status = 200;
+    ctx.body = JSON.stringify({ secrets: [] });
+    return;
+  }
+
+  const count = Math.min(requestedCount, 500);
+  const hours = planDurationToHours(plan);
+  if (!Number.isFinite(hours) || hours <= 0) {
+    ctx.status = 500;
+    ctx.body = JSON.stringify({ error: "Plan duration is invalid" });
+    return;
+  }
+
+  const config = JSON.stringify({
+    config: planToInstanceConfig(plan),
+    productId: plan.productId,
+    daemonId: plan.daemonId,
+    planId: plan.id,
+    namePrefix: plan.namePrefix,
+    nameSuffixType: plan.nameSuffixType
+  });
+
+  const result = await execWithMutexId(REDEEM_MUTATION_LOCK, async () => redeemService.createBatch({
+    count,
+    hours,
+    maxUses: 1,
+    config,
+    createdBy: "supply-api",
+    note: plan.note || "",
+    planId: plan.id,
+    planName: plan.name || plan.image || plan.id,
+    durationLabel: formatDuration(hours),
+    singleUserOnly: true
+  }));
+  // Strip any stray whitespace: the platform treats codes as opaque literals.
+  ctx.status = 200;
+  ctx.body = JSON.stringify({ secrets: result.codes.map((code) => String(code).trim()) });
+  logger.info(`[REDEEM] Supplier API issued ${result.codes.length} new code(s) for plan ${plan.id}`);
+});
 // ─── Admin endpoints ────────────────────────────────────────────────
 
 // List all redeem codes
@@ -67,6 +145,7 @@ router.post(
     const maxUses = toNumber(ctx.request.body.maxUses) ?? 1;
     let config = toText(ctx.request.body.config) ?? "{}";
     let note = toText(ctx.request.body.note) ?? "";
+    const singleUserOnly = ctx.request.body.singleUserOnly !== false;
     const createdBy = ctx.session?.userName ?? "admin";
     let planName = "自定义套餐";
 
@@ -109,7 +188,8 @@ router.post(
       note,
       planId,
       planName,
-      durationLabel: formatDuration(hours)
+      durationLabel: formatDuration(hours),
+      singleUserOnly
     });
     const code = result.codes[0];
     logger.info(`[REDEEM] Admin ${createdBy} created code: ${code} (${hours}h, ${maxUses} uses)`);
@@ -136,6 +216,7 @@ router.post(
     const maxUses = toNumber(ctx.request.body.maxUses) ?? 1;
     let config = toText(ctx.request.body.config) ?? "{}";
     let note = toText(ctx.request.body.note) ?? "";
+    const singleUserOnly = ctx.request.body.singleUserOnly !== false;
     const createdBy = ctx.session?.userName ?? "admin";
     let planName = "自定义套餐";
 
@@ -177,7 +258,8 @@ router.post(
       note,
       planId,
       planName,
-      durationLabel: formatDuration(hours)
+      durationLabel: formatDuration(hours),
+      singleUserOnly
     });
     const codes = result.codes;
     logger.info(`[REDEEM] Admin ${createdBy} batch created ${codes.length} codes (${hours}h, ${maxUses} uses)`);
@@ -272,6 +354,37 @@ router.get(
 
 // ─── Plan management endpoints ────────────────────────────────────────
 
+router.post(
+  "/plans/supply-token",
+  permission({ level: ROLE.ADMIN }),
+  validator({ body: { id: String } }),
+  async (ctx: Koa.ParameterizedContext) => {
+    const id = toText(ctx.request.body.id) ?? "";
+    const result = redeemPlanService.rotateSupplyApiToken(id);
+    if (!result) {
+      ctx.status = 404;
+      ctx.body = { error: "Plan not found" };
+      return;
+    }
+    ctx.body = { token: result.token, plan: redeemPlanService.getClientPlan(result.plan) };
+  }
+);
+
+router.delete(
+  "/plans/supply-token",
+  permission({ level: ROLE.ADMIN }),
+  validator({ body: { id: String } }),
+  async (ctx: Koa.ParameterizedContext) => {
+    const id = toText(ctx.request.body.id) ?? "";
+    const plan = redeemPlanService.disableSupplyApi(id);
+    if (!plan) {
+      ctx.status = 404;
+      ctx.body = { error: "Plan not found" };
+      return;
+    }
+    ctx.body = redeemPlanService.getClientPlan(plan);
+  }
+);
 // List all plans
 router.get(
   "/plans",
@@ -305,6 +418,7 @@ router.post(
       networkMode: normalizePlanNetworkMode(ctx.request.body.networkMode),
       portsEnabled: !!ctx.request.body.portsEnabled,
       ports: toText(ctx.request.body.ports) ?? "",
+      extraVolumes: normalizePlanExtraVolumes(ctx.request.body.extraVolumes),
       envEnabled: !!ctx.request.body.envEnabled,
       env: toText(ctx.request.body.env) ?? "",
       startupCmd: toText(ctx.request.body.startupCmd) ?? "",
@@ -319,7 +433,7 @@ router.post(
       createdBy
     });
     logger.info(`[REDEEM] Admin ${createdBy} created plan: ${plan.name}`);
-    ctx.body = plan;
+    ctx.body = redeemPlanService.getClientPlan(plan);
   }
 );
 
@@ -348,6 +462,7 @@ router.put(
         : undefined,
       portsEnabled: ctx.request.body.portsEnabled != null ? !!ctx.request.body.portsEnabled : undefined,
       ports: ctx.request.body.ports != null ? toText(ctx.request.body.ports) ?? undefined : undefined,
+      extraVolumes: ctx.request.body.extraVolumes != null ? normalizePlanExtraVolumes(ctx.request.body.extraVolumes) : undefined,
       envEnabled: ctx.request.body.envEnabled != null ? !!ctx.request.body.envEnabled : undefined,
       env: ctx.request.body.env != null ? toText(ctx.request.body.env) ?? undefined : undefined,
       startupCmd: ctx.request.body.startupCmd != null ? toText(ctx.request.body.startupCmd) ?? undefined : undefined,
@@ -360,7 +475,7 @@ router.put(
       note: ctx.request.body.note != null ? toText(ctx.request.body.note) ?? undefined : undefined
     });
     if (!result) throw new Error("Plan not found");
-    ctx.body = result;
+    ctx.body = redeemPlanService.getClientPlan(result);
   }
 );
 
@@ -394,12 +509,13 @@ router.post(
     const code = toText(ctx.request.body.code) ?? "";
     const instanceId = toText(ctx.request.body.instanceId) ?? "";
     const username = ctx.session?.userName ?? "";
+    const userKey = getUserUuid(ctx) || username;
 
     if (!username) throw new Error("Must be logged in to redeem a code");
 
     const response = await execWithMutexId(REDEEM_MUTATION_LOCK, async () => {
       // Validate the redeem code first; consume it only after instance operation succeeds.
-      const redeemInfo = redeemService.checkCode(code);
+      const redeemInfo = redeemService.checkCode(code, userKey);
       if (!redeemInfo) {
         const diag = redeemService.getCodeDiagnostics(code);
         logger.warn(
@@ -481,7 +597,7 @@ router.post(
         instanceId ? RequestAction.RENEW : RequestAction.BUY,
         params
       );
-      redeemService.consumeCode(code);
+      redeemService.consumeCode(code, userKey);
       return { ...result, daemon_id: daemonId, product_id: productId };
     });
 

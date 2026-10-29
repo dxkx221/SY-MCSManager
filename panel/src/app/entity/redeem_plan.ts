@@ -20,6 +20,7 @@ export default class RedeemPlan {
   // ─── Port mapping ───
   portsEnabled: boolean = false;
   ports: string = "";
+  extraVolumes: string[] = [];
 
   // ─── Environment variables ───
   envEnabled: boolean = false;
@@ -41,6 +42,9 @@ export default class RedeemPlan {
   note: string = "";
   createdBy: string = "";
   createdAt: number = 0;
+
+  // Only a hash is stored; plaintext tokens are returned once on rotation.
+  supplyApiTokenHash: string = "";
 }
 
 /** Convert duration unit + value to total hours */

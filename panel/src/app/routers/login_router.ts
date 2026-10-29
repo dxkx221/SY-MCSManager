@@ -150,6 +150,16 @@ router.get(
 );
 
 const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// Registration and password reset are limited to QQ Mail addresses. Numbers and
+// letters before the @ are both valid QQ mailbox ids (e.g. 123456@qq.com,
+// 123456789@qq.com, 123456@vip.qq.com), but no other provider is accepted.
+const QQ_EMAIL_PATTERN = /^[a-z0-9._-]{3,32}@(qq|vip\.qq|foxmail)\.com$/i;
+
+function assertQqMailbox(email: string): void {
+  if (!QQ_EMAIL_PATTERN.test(email)) {
+    throw new Error("仅支持 QQ 邮箱注册（例如 12345678@qq.com）");
+  }
+}
 
 // [Public Permission]
 // Send verification code to email for registration
@@ -165,6 +175,12 @@ router.post(
     const email = String(ctx.request.body.email).trim().toLowerCase();
     if (!emailRegex.test(email)) {
       ctx.body = new Error("Invalid email address");
+      return;
+    }
+    try {
+      assertQqMailbox(email);
+    } catch (err: any) {
+      ctx.body = new Error(err.message);
       return;
     }
     // Check if user already exists
@@ -267,6 +283,7 @@ router.post(
     if (!emailRegex.test(email)) {
       throw new Error("Invalid email address");
     }
+    assertQqMailbox(email);
 
     // Validate password
     if (!userSystem.validatePassword(password)) {

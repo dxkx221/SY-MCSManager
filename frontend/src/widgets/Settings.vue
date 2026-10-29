@@ -8,7 +8,7 @@ import RedeemCodeManageCard from "@/widgets/RedeemCodeManageCard.vue";
 import { useUploadFileDialog } from "@/components/fc";
 import { router } from "@/config/router";
 import { SUPPORTED_LANGS, isCN, t } from "@/lang/i18n";
-import { remoteNodeList, setSettingInfo, settingInfo } from "@/services/apis";
+import { remoteNodeList, setSettingInfo, settingInfo, setTerminalMarqueeInfo } from "@/services/apis";
 import { useAppConfigStore } from "@/stores/useAppConfigStore";
 import { useLayoutConfigStore } from "@/stores/useLayoutConfig";
 import { useLayoutContainerStore } from "@/stores/useLayoutContainerStore";
@@ -58,6 +58,7 @@ defineProps<{
 
 const { execute, isReady } = settingInfo();
 const { execute: submitExecute, isLoading: submitIsLoading } = setSettingInfo();
+const { execute: saveTerminalMarquee, isLoading: marqueeSaveIsLoading } = setTerminalMarqueeInfo();
 const { getSettingsConfig, setSettingsConfig } = useLayoutConfigStore();
 const { setLogoImage, setFaviconImage, setBackgroundImage } = useAppConfigStore();
 const { changeDesignMode, containerState } = useLayoutContainerStore();
@@ -69,6 +70,7 @@ interface MySettings extends Settings {
   bgUrl?: string;
   proLicenseKey?: string;
   watermarkEnabled?: boolean;
+  terminalMarqueeText?: string;
 }
 
 /** Main app navigation layout: "left" = sidebar, "right" = top header only. Synced from theme config. */
@@ -116,6 +118,19 @@ const submit = async (needReload: boolean = true) => {
     } catch (error: any) {
       reportErrorMsg(error);
     }
+  }
+};
+
+const saveMarquee = async () => {
+  try {
+    const value = String((formData.value as MySettings)?.terminalMarqueeText || "")
+      .trim()
+      .slice(0, 500);
+    await saveTerminalMarquee({ data: { terminalMarqueeText: value } });
+    if (formData.value) (formData.value as MySettings).terminalMarqueeText = value;
+    message.success(t("TXT_CODE_a7907771"));
+  } catch (error: any) {
+    reportErrorMsg(error);
   }
 };
 
@@ -665,6 +680,7 @@ const planForm = ref({
   cpu: 0,
   networkMode: "bridge",
   ports: "",
+  extraVolumes: "",
   env: "",
   startupCmd: "",
   stopCmd: "",
@@ -700,7 +716,7 @@ const openNewPlan = () => {
   editingPlan.value = null;
   planForm.value = {
     name: "", durationUnit: "hour", durationValue: 24, productId: 1, daemonId: "", image: "", memory: 0, cpu: 0,
-    networkMode: "bridge", ports: "", env: "", startupCmd: "", stopCmd: "", cwd: "", maxSpace: 0, note: ""
+    networkMode: "bridge", ports: "", extraVolumes: "", env: "", startupCmd: "", stopCmd: "", cwd: "", maxSpace: 0, note: ""
   };
   void loadPlanNetworkModes("", planForm.value.networkMode);
   showPlanForm.value = true;
@@ -712,6 +728,7 @@ const openEditPlan = async (plan: RedeemPlanItem) => {
     name: plan.name, durationUnit: plan.durationUnit || "hour", durationValue: plan.durationValue || 24,
     productId: plan.productId || 1, daemonId: plan.daemonId || "", image: plan.image,
     memory: plan.memory, cpu: plan.cpu, networkMode: plan.networkMode || "bridge", ports: plan.ports,
+    extraVolumes: Array.isArray(plan.extraVolumes) ? plan.extraVolumes.join("\n") : "",
     env: plan.env, startupCmd: plan.startupCmd, stopCmd: plan.stopCmd,
     cwd: plan.cwd, maxSpace: plan.maxSpace, note: plan.note
   };
@@ -723,6 +740,18 @@ const handlePlanDaemonChange = async (value: unknown): Promise<void> => {
   const daemonId = typeof value === "string" ? value : "";
   planForm.value.networkMode = "bridge";
   await loadPlanNetworkModes(daemonId, planForm.value.networkMode);
+};
+
+const parsePlanExtraVolumes = (raw: string): string[] | null => {
+  const entries = raw.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  if (entries.length > 20 || entries.some((entry) => {
+    const paths = entry.split("|").map((part) => part.trim());
+    return paths.length !== 2 || !paths[0] || !paths[1];
+  })) {
+    message.warning("挂载目录请按“主机路径|容器路径”填写，每行一条，最多 20 条");
+    return null;
+  }
+  return entries.map((entry) => entry.split("|").map((part) => part.trim()).join("|"));
 };
 
 const handleSavePlan = async () => {
@@ -742,12 +771,15 @@ const handleSavePlan = async () => {
     return;
   }
   planForm.value.productId = planForm.value.productId || 1;
+  const extraVolumes = parsePlanExtraVolumes(planForm.value.extraVolumes);
+  if (extraVolumes === null) return;
+  const planData = { ...planForm.value, extraVolumes };
   try {
     if (editingPlan.value) {
-      await updateRedeemPlan().execute({ data: { id: editingPlan.value.id, ...planForm.value } });
+      await updateRedeemPlan().execute({ data: { id: editingPlan.value.id, ...planData } });
       message.success("套餐已更新");
     } else {
-      await createRedeemPlan().execute({ data: planForm.value });
+      await createRedeemPlan().execute({ data: planData });
       message.success("套餐已创建");
     }
     showPlanForm.value = false;
@@ -1042,6 +1074,25 @@ onUnmounted(() => {
                       {{ t("TXT_CODE_abfe9512") }}
                     </a-button>
                   </div>
+
+                  <a-form-item>
+                    <a-typography-title :level="5">{{ t("TXT_CODE_terminal_marquee_title") }}</a-typography-title>
+                    <a-typography-paragraph type="secondary">
+                      {{ t("TXT_CODE_terminal_marquee_desc") }}
+                    </a-typography-paragraph>
+                    <a-textarea
+                      v-model:value="(formData as MySettings).terminalMarqueeText"
+                      :rows="3"
+                      :maxlength="500"
+                      show-count
+                      :placeholder="t('TXT_CODE_terminal_marquee_placeholder')"
+                    />
+                    <div class="button mt-2">
+                      <a-button type="primary" :loading="marqueeSaveIsLoading" @click="saveMarquee">
+                        {{ t("TXT_CODE_terminal_marquee_save") }}
+                      </a-button>
+                    </div>
+                  </a-form-item>
 
                   <a-form-item>
                     <a-typography-title :level="5">{{ t("TXT_CODE_ebd2a6a1") }}</a-typography-title>
@@ -1996,10 +2047,20 @@ onUnmounted(() => {
                     <a-form-item label="环境变量（每行一个）">
                       <a-textarea v-model:value="planForm.env" placeholder="EULA=TRUE&#10;VERSION=1.21" :rows="3" />
                     </a-form-item>
+                    <a-form-item label="额外挂载目录（每行一条）">
+                      <a-textarea
+                        v-model:value="planForm.extraVolumes"
+                        placeholder="/srv/shared|/data/shared&#10;/srv/config|/config"
+                        :rows="3"
+                      />
+                      <a-typography-text type="secondary">
+                        主机路径|容器路径。主机路径位于所选部署节点；留空则不添加额外挂载。
+                      </a-typography-text>
+                    </a-form-item>
                     <a-row :gutter="16">
                       <a-col :span="12">
-                        <a-form-item label="启动命令">
-                          <a-input v-model:value="planForm.startupCmd" placeholder="留空使用默认值" />
+                        <a-form-item label="自定义启动命令">
+                          <a-input v-model:value="planForm.startupCmd" placeholder="留空使用镜像默认命令" />
                         </a-form-item>
                       </a-col>
                       <a-col :span="12">

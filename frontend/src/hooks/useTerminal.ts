@@ -80,6 +80,10 @@ export function useTerminal() {
   });
 
   let fitAddonTask: ReturnType<typeof setInterval> | undefined;
+  let fitAddon: FitAddon | undefined;
+  let fitFrame = 0;
+  let terminalRootElement: HTMLElement | undefined;
+  const deferredFitTasks: ReturnType<typeof setTimeout>[] = [];
   let cachedSize = {
     w: 160,
     h: 40
@@ -186,6 +190,31 @@ export function useTerminal() {
     });
   };
 
+  const fitTerminal = () => {
+    const term = terminal.value;
+    if (!term || !fitAddon) return;
+    if (terminalRootElement) {
+      const { clientWidth, clientHeight } = terminalRootElement;
+      if (clientWidth <= 0 || clientHeight <= 0) return;
+    }
+    if (fitFrame) return;
+    fitFrame = window.requestAnimationFrame(() => {
+      fitFrame = 0;
+      try {
+        fitAddon?.fit();
+        refreshWindowSize(Math.max(1, term.cols - 1), Math.max(1, term.rows - 1));
+      } catch (error) {
+        console.warn("[Terminal] fit failed:", error);
+      }
+    });
+  };
+
+  const fitTerminalWhenStable = () => {
+    [0, 80, 180, 360, 720].forEach((delay) => {
+      deferredFitTasks.push(setTimeout(fitTerminal, delay));
+    });
+  };
+
   const touchHandler = (event: TouchEvent) => {
     const touches = event.changedTouches;
     const first = touches[0];
@@ -232,6 +261,7 @@ export function useTerminal() {
     if (terminal.value) {
       throw new Error("Terminal already initialized, Please refresh the page!");
     }
+    terminalRootElement = element;
 
     // init touch handler
     element.addEventListener("touchstart", touchHandler, true);
@@ -257,7 +287,7 @@ export function useTerminal() {
       allowProposedApi: true,
       allowTransparency: false
     });
-    const fitAddon = new FitAddon();
+    fitAddon = new FitAddon();
     term.loadAddon(fitAddon);
 
     const unicode11Addon = new Unicode11Addon();
@@ -292,13 +322,8 @@ export function useTerminal() {
     });
 
     // Auto resize pty win size
-    fitAddon.fit();
+    fitTerminalWhenStable();
     term.refresh(0, Math.max(0, term.rows - 1));
-    refreshWindowSize(term.cols - 1, term.rows - 1);
-    fitAddonTask = setInterval(() => {
-      fitAddon.fit();
-      refreshWindowSize(term.cols - 1, term.rows - 1);
-    }, 2000);
 
     let lastCtrlCTime = 0;
     const ctrlCTimeThreshold = 500;
@@ -394,6 +419,8 @@ export function useTerminal() {
 
   onUnmounted(() => {
     if (fitAddonTask) clearInterval(fitAddonTask);
+    if (fitFrame) window.cancelAnimationFrame(fitFrame);
+    deferredFitTasks.forEach((task) => clearTimeout(task));
     if (statusQueryTask) clearInterval(statusQueryTask);
     events.removeAllListeners();
     isManualDisconnect = true;
@@ -420,7 +447,8 @@ export function useTerminal() {
     initTerminalWindow,
     sendCommand,
     clearTerminal,
-    writeHistoryLog
+    writeHistoryLog,
+    fitTerminal
   };
 }
 

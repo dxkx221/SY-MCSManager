@@ -141,3 +141,6 @@ src/public/1.png
 .turbo
 release/
 production-code/
+
+# build temp
+frontend/.codex-build-temp/

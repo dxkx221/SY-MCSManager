@@ -22,6 +22,7 @@ export interface RedeemBatchInfo {
   createdBy: string;
   createdAt: number;
   note: string;
+  singleUserOnly: boolean;
 }
 
 export interface CreateRedeemBatchOptions {
@@ -34,6 +35,7 @@ export interface CreateRedeemBatchOptions {
   planId?: string;
   planName?: string;
   durationLabel?: string;
+  singleUserOnly?: boolean;
 }
 
 class RedeemService {
@@ -49,6 +51,10 @@ class RedeemService {
       const stored = this.normalizeCode(c.code);
       return stored === normalized || (normalized.length > stored.length && normalized.includes(stored));
     });
+  }
+
+  private normalizeUserKey(userKey: string = ""): string {
+    return String(userKey || "").trim().toLowerCase();
   }
 
   private get codes(): RedeemCode[] {
@@ -86,7 +92,8 @@ class RedeemService {
     createdBy: string,
     note: string,
     batch: Pick<RedeemBatchInfo, "id" | "name" | "planId" | "planName" | "durationLabel" | "count">,
-    createdAt: number
+    createdAt: number,
+    singleUserOnly: boolean
   ): RedeemCode {
     return {
       id: `${createdAt}-${generateRedeemCode()}`,
@@ -94,6 +101,8 @@ class RedeemService {
       hours,
       maxUses,
       usedCount: 0,
+      singleUserOnly,
+      redeemedUsers: [],
       config,
       createdBy,
       createdAt,
@@ -121,18 +130,25 @@ class RedeemService {
       durationLabel,
       count: options.count
     };
-    const entities = Array.from({ length: options.count }, () =>
-      this.createCodeEntity(
+    this._codes = this.codes;
+    const knownCodes = new Set(this._codes.map((code) => this.normalizeCode(code.code)));
+    const entities: RedeemCode[] = [];
+    while (entities.length < options.count) {
+      const entity = this.createCodeEntity(
         options.hours,
         options.maxUses,
         options.config,
         options.createdBy,
         options.note || "",
         batchBase,
-        createdAt
-      )
-    );
-    this._codes = this.codes;
+        createdAt,
+        Boolean(options.singleUserOnly)
+      );
+      const normalizedCode = this.normalizeCode(entity.code);
+      if (knownCodes.has(normalizedCode)) continue;
+      knownCodes.add(normalizedCode);
+      entities.push(entity);
+    }
     this._codes.push(...entities);
     this.save();
     return {
@@ -142,7 +158,8 @@ class RedeemService {
         usedCount: 0,
         createdBy: options.createdBy,
         createdAt,
-        note: options.note || ""
+        note: options.note || "",
+        singleUserOnly: Boolean(options.singleUserOnly)
       },
       codes: entities.map((entity) => entity.code)
     };
@@ -172,10 +189,13 @@ class RedeemService {
   }
 
   /** Validate a redeem code without consuming it. */
-  checkCode(code: string): { hours: number; config: string; redeemed: boolean } | null {
+  checkCode(code: string, userKey: string = ""): { hours: number; config: string; redeemed: boolean } | null {
     const entity = this.findCodeEntity(code);
     if (!entity) return null;
     if (entity.usedCount >= entity.maxUses) return null;
+    const normalizedUser = this.normalizeUserKey(userKey);
+    const redeemedUsers = Array.isArray(entity.redeemedUsers) ? entity.redeemedUsers : [];
+    if (entity.singleUserOnly && normalizedUser && redeemedUsers.map((item) => this.normalizeUserKey(item)).includes(normalizedUser)) return null;
     return {
       hours: entity.hours,
       config: entity.config,
@@ -184,20 +204,24 @@ class RedeemService {
   }
 
   /** Consume a redeem code after the instance operation succeeds. */
-  consumeCode(code: string): boolean {
+  consumeCode(code: string, userKey: string = ""): boolean {
     const entity = this.findCodeEntity(code);
     if (!entity) return false;
     if (entity.usedCount >= entity.maxUses) return false;
+    const normalizedUser = this.normalizeUserKey(userKey);
+    const redeemedUsers = Array.isArray(entity.redeemedUsers) ? entity.redeemedUsers : [];
+    if (entity.singleUserOnly && normalizedUser && redeemedUsers.map((item) => this.normalizeUserKey(item)).includes(normalizedUser)) return false;
     entity.usedCount++;
+    entity.redeemedUsers = normalizedUser ? Array.from(new Set([...redeemedUsers, normalizedUser])) : redeemedUsers;
     this.save();
     return true;
   }
 
   /** Validate and consume a redeem code. Returns the redeem info or null. */
-  redeem(code: string): { hours: number; config: string; redeemed: boolean } | null {
-    const info = this.checkCode(code);
+  redeem(code: string, userKey: string = ""): { hours: number; config: string; redeemed: boolean } | null {
+    const info = this.checkCode(code, userKey);
     if (!info) return null;
-    if (!this.consumeCode(code)) return null;
+    if (!this.consumeCode(code, userKey)) return null;
     return info;
   }
 
@@ -233,7 +257,8 @@ class RedeemService {
           usedCount: code.usedCount > 0 ? 1 : 0,
           createdBy: code.createdBy,
           createdAt: code.createdAt,
-          note: code.note || ""
+          note: code.note || "",
+          singleUserOnly: Boolean(code.singleUserOnly)
         });
         continue;
       }
@@ -241,6 +266,7 @@ class RedeemService {
       if (code.usedCount === 0) current.unusedCount++;
       else current.usedCount++;
       current.createdAt = Math.min(current.createdAt, code.createdAt);
+      current.singleUserOnly = current.singleUserOnly || Boolean(code.singleUserOnly);
     }
     return [...batches.values()].sort((a, b) => b.createdAt - a.createdAt);
   }

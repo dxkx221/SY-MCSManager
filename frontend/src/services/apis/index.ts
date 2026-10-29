@@ -135,6 +135,18 @@ export const setSettingInfo = useDefineApi<
   method: "PUT"
 });
 
+export const terminalMarqueeInfo = useDefineApi<any, { terminalMarqueeText: string }>({
+  url: "/api/overview/terminal-marquee"
+});
+
+export const setTerminalMarqueeInfo = useDefineApi<
+  { data: { terminalMarqueeText: string } },
+  { terminalMarqueeText: string }
+>({
+  url: "/api/overview/terminal-marquee",
+  method: "PUT"
+});
+
 export const getUserInfo = useDefineApi<
   {
     params: {
@@ -148,6 +160,59 @@ export const getUserInfo = useDefineApi<
 >({
   url: "/api/auth/search",
   method: "GET"
+});
+
+export const exportUserAccounts = useDefineApi<any, {
+  format: string;
+  version: number;
+  exportedAt: string;
+  users: any[];
+}>({
+  url: "/api/auth/export",
+  method: "GET"
+});
+
+export type UserImportPreview = {
+  users: Array<{
+    userName: string;
+    exists: boolean;
+    instances: Array<{
+      key: string;
+      daemonId: string;
+      instanceUuid: string;
+      nickname: string;
+      configAvailable: boolean;
+      nodeAvailable: boolean;
+      instanceExists: boolean;
+      selected: boolean;
+    }>;
+  }>;
+};
+
+export const previewUserImport = useDefineApi<{ data: any }, UserImportPreview>({
+  url: "/api/auth/import/preview",
+  method: "POST"
+});
+
+export const importUserAccounts = useDefineApi<
+  { data: { archive: any; selectedInstances: string[] } },
+  {
+    imported: number;
+    skippedUsers: string[];
+    linkedInstances: number;
+    createdInstances: number;
+    instanceIdMappings: Array<{
+      userName: string;
+      daemonId: string;
+      sourceInstanceUuid: string;
+      targetInstanceUuid: string;
+      nickname: string;
+    }>;
+    skippedInstances: string[];
+  }
+>({
+  url: "/api/auth/import",
+  method: "POST"
 });
 
 export const deleteUser = useDefineApi<

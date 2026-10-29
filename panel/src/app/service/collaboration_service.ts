@@ -63,6 +63,16 @@ export const INSTANCE_ROLE_PERMISSIONS: Record<string, string[]> = {
     "instance.config",
     "instance.mods"
   ],
+  support: [
+    "instance.view",
+    "instance.start",
+    "instance.stop",
+    "instance.restart",
+    "instance.command",
+    "instance.files.view",
+    "instance.files.edit",
+    "instance.config"
+  ],
   viewer: ["instance.view"]
 };
 
@@ -155,6 +165,12 @@ class CollaborationService {
     return Array.from(new Set(value.filter((item): item is string => typeof item === "string" && allowed.has(item))));
   }
 
+  normalizeInstanceRole(role: unknown) {
+    const value = String(role || "viewer").trim().toLowerCase();
+    if (value === "admin" || value === "administrator") return "manager";
+    return value;
+  }
+
   userHasStaffPermission(user: User | undefined | null, permission: string) {
     if (!user) return false;
     if (user.permission >= 10 && !user.staffRoleId) return true;
@@ -218,7 +234,7 @@ class CollaborationService {
     if (!member) throw new Error("Member not found");
     if (member.sourceTicketId) throw new Error("Ticket support access must be managed from the ticket");
     if (input.role != null) {
-      const role = String(input.role);
+      const role = this.normalizeInstanceRole(input.role);
       if (!INSTANCE_ROLE_PERMISSIONS[role] || role === "owner") throw new Error("Invalid collaboration role");
       member.role = role;
       if (input.permissions == null) member.permissions = [...INSTANCE_ROLE_PERMISSIONS[role]];
@@ -276,7 +292,7 @@ class CollaborationService {
     if (!input.ownerUuid || !input.targetUuid || !input.daemonId || !input.instanceUuid) {
       throw new Error("Invite target and instance are required");
     }
-    const role = String(input.role || "viewer");
+    const role = this.normalizeInstanceRole(input.role);
     if (!INSTANCE_ROLE_PERMISSIONS[role] || role === "owner") throw new Error("Invalid collaboration role");
     const existingMember = Array.from(this.members.values()).find(
       (item) => item.memberUuid === input.targetUuid && item.daemonId === input.daemonId && item.instanceUuid === input.instanceUuid

@@ -2,6 +2,7 @@
 import CardPanel from "@/components/CardPanel.vue";
 import { openMarketDialog, openRenewalDialog } from "@/components/fc";
 import IconBtn from "@/components/IconBtn.vue";
+import TerminalNoticeBar from "@/components/TerminalNoticeBar.vue";
 import TerminalCore from "@/components/TerminalCore.vue";
 import TerminalTopTags from "@/components/TerminalTopTags.vue";
 import { useLayoutCardTools } from "@/hooks/useCardTools";
@@ -11,11 +12,13 @@ import { t } from "@/lang/i18n";
 import {
   killInstance,
   openInstance,
+  renameInstance,
   restartInstance,
   stopInstance,
   updateInstance
 } from "@/services/apis/instance";
 import { useAppStateStore } from "@/stores/useAppStateStore";
+import { terminalMarqueeInfo } from "@/services/apis";
 import { reportErrorMsg } from "@/tools/validator";
 import type { LayoutCard } from "@/types";
 import { INSTANCE_CRASH_TIMEOUT, INSTANCE_STATUS } from "@/types/const";
@@ -25,6 +28,7 @@ import {
   CloudDownloadOutlined,
   CloudServerOutlined,
   DownOutlined,
+  EditOutlined,
   InfoCircleOutlined,
   InteractionOutlined,
   LaptopOutlined,
@@ -34,8 +38,8 @@ import {
   PlayCircleOutlined,
   RedoOutlined
 } from "@ant-design/icons-vue";
-import { Modal } from "ant-design-vue";
-import { computed, h, onUnmounted } from "vue";
+import { message, Modal } from "ant-design-vue";
+import { computed, h, onMounted, onUnmounted, ref } from "vue";
 import { GLOBAL_INSTANCE_NAME } from "../../config/const";
 import { useTerminal, type UseTerminalHook } from "../../hooks/useTerminal";
 import { arrayFilter } from "../../tools/array";
@@ -69,6 +73,41 @@ const innerTerminalType = computed(() => props.card.width === 12 && viewType ===
 const instanceTypeText = computed(
   () => INSTANCE_TYPE_TRANSLATION[instanceInfo.value?.config.type ?? -1]
 );
+const terminalMarqueeText = ref("");
+const renameDialogOpen = ref(false);
+const nicknameDraft = ref("");
+const { execute: rename, isLoading: isRenaming } = renameInstance();
+
+const openRenameDialog = () => {
+  nicknameDraft.value = instanceInfo.value?.config.nickname || "";
+  renameDialogOpen.value = true;
+};
+
+const submitRename = async () => {
+  const nickname = nicknameDraft.value.trim();
+  if (!nickname) return message.warning("实例名不能为空");
+  if (nickname.length > 64) return message.warning("实例名不能超过 64 个字符");
+  try {
+    await rename({
+      params: { uuid: instanceId || "", daemonId: daemonId || "" },
+      data: { nickname }
+    });
+    if (instanceInfo.value) instanceInfo.value.config.nickname = nickname;
+    renameDialogOpen.value = false;
+    message.success("实例名已更新");
+  } catch (error: any) {
+    reportErrorMsg(error);
+  }
+};
+
+const loadTerminalMarquee = async () => {
+  try {
+    const res = await terminalMarqueeInfo().execute({ forceRequest: true });
+    terminalMarqueeText.value = String(res.value?.terminalMarqueeText || "").trim();
+  } catch {
+    terminalMarqueeText.value = "";
+  }
+};
 
 const { execute: requestOpenInstance, isLoading: isOpenInstanceLoading } = openInstance();
 
@@ -256,117 +295,114 @@ const getInstanceName = computed(() => {
 onUnmounted(() => {
   if (checkRunningTimer) clearTimeout(checkRunningTimer);
 });
+
+onMounted(() => {
+  void loadTerminalMarquee();
+});
 </script>
 
 <template>
   <!-- Terminal Page View -->
-  <div v-if="innerTerminalType">
-    <div class="mb-24">
-      <BetweenMenus>
-        <template #left>
-          <div class="align-center">
-            <a-typography-title class="mb-0 mr-12" :level="4">
-              <CloudServerOutlined />
-              <span class="ml-6"> {{ getInstanceName }} </span>
-            </a-typography-title>
-            <a-typography-paragraph v-if="!isPhone" class="mb-0 ml-4">
-              <span class="ml-6">
-                <a-tag v-if="isRunning" color="green">
-                  <CheckCircleOutlined />
-                  {{ instanceStatusText }}
-                </a-tag>
-                <a-tag v-else-if="isBuys" color="red">
-                  <LoadingOutlined />
-                  {{ instanceStatusText }}
-                </a-tag>
-                <a-tag v-else-if="instanceStatusText">
-                  <InfoCircleOutlined />
-                  {{ instanceStatusText }}
-                </a-tag>
-              </span>
-
-              <a-tag v-if="instanceTypeText" color="purple"> {{ instanceTypeText }} </a-tag>
-
-              <span
-                v-if="instanceInfo?.watcher && instanceInfo?.watcher > 1 && !isPhone"
-                class="ml-16"
-              >
-                <a-tooltip>
-                  <template #title>
-                    {{ t("TXT_CODE_4a37ec9c") }}
-                  </template>
-                  <LaptopOutlined />
-                </a-tooltip>
-                <span class="ml-6" style="opacity: 0.8">
-                  {{ instanceInfo?.watcher }}
-                </span>
-              </span>
-            </a-typography-paragraph>
-          </div>
-        </template>
-        <template #right>
-          <div v-if="!isPhone">
-            <template v-for="item in [...quickOperations, ...instanceOperations]" :key="item.title">
+  <div v-if="innerTerminalType" class="terminal-page-shell">
+    <div class="terminal-page-header">
+      <div class="terminal-page-header__left">
+        <a-typography-title class="terminal-page-title mb-0" :level="4">
+          <CloudServerOutlined />
+          <span class="ml-6"> {{ getInstanceName }} </span>
+          <a-button size="small" type="text" title="修改实例名" @click="openRenameDialog">
+            <EditOutlined />
+          </a-button>
+        </a-typography-title>
+        <div class="terminal-page-badges">
+          <a-tag v-if="isRunning" color="green">
+            <CheckCircleOutlined />
+            {{ instanceStatusText }}
+          </a-tag>
+          <a-tag v-else-if="isBuys" color="red">
+            <LoadingOutlined />
+            {{ instanceStatusText }}
+          </a-tag>
+          <a-tag v-else-if="instanceStatusText">
+            <InfoCircleOutlined />
+            {{ instanceStatusText }}
+          </a-tag>
+          <a-tag v-if="instanceTypeText" color="purple"> {{ instanceTypeText }} </a-tag>
+          <span v-if="instanceInfo?.watcher && instanceInfo?.watcher > 1 && !isPhone">
+            <a-tooltip>
+              <template #title>
+                {{ t("TXT_CODE_4a37ec9c") }}
+              </template>
+              <LaptopOutlined />
+            </a-tooltip>
+            <span class="ml-6 terminal-page-watcher">{{ instanceInfo?.watcher }}</span>
+          </span>
+        </div>
+      </div>
+      <div class="terminal-page-header__right">
+        <template v-if="!isPhone">
+          <template v-for="item in [...quickOperations, ...instanceOperations]" :key="item.title">
+            <a-button
+              v-if="item.noConfirm"
+              class="terminal-page-action"
+              :class="item.class ? item.class : ''"
+              :danger="item.type === 'danger'"
+              :disabled="isOpenInstanceLoading"
+              @click="item.click"
+            >
+              <component :is="item.icon" />
+              {{ item.title }}
+            </a-button>
+            <a-popconfirm
+              v-else
+              :key="item.title"
+              :title="t('TXT_CODE_276756b2')"
+              @confirm="item.click"
+            >
               <a-button
-                v-if="item.noConfirm"
-                class="ml-8"
-                :class="item.class ? item.class : ''"
+                class="terminal-page-action"
                 :danger="item.type === 'danger'"
-                :disabled="isOpenInstanceLoading"
-                @click="item.click"
+                :class="item.class ? item.class : ''"
               >
                 <component :is="item.icon" />
                 {{ item.title }}
               </a-button>
-              <a-popconfirm
-                v-else
-                :key="item.title"
-                :title="t('TXT_CODE_276756b2')"
-                @confirm="item.click"
-              >
-                <a-button
-                  class="ml-8"
-                  :danger="item.type === 'danger'"
-                  :class="item.class ? item.class : ''"
-                >
-                  <component :is="item.icon" />
-                  {{ item.title }}
-                </a-button>
-              </a-popconfirm>
-            </template>
-          </div>
-
-          <a-dropdown v-else>
-            <template #overlay>
-              <a-menu>
-                <a-menu-item
-                  v-for="item in [...quickOperations, ...instanceOperations]"
-                  :key="item.title"
-                  @click="item.click"
-                >
-                  <component :is="item.icon" />
-                  {{ item.title }}
-                </a-menu-item>
-              </a-menu>
-            </template>
-            <a-button type="primary">
-              {{ t("TXT_CODE_fe731dfc") }}
-              <DownOutlined />
-            </a-button>
-          </a-dropdown>
+            </a-popconfirm>
+          </template>
         </template>
-      </BetweenMenus>
+
+        <a-dropdown v-else>
+          <template #overlay>
+            <a-menu>
+              <a-menu-item
+                v-for="item in [...quickOperations, ...instanceOperations]"
+                :key="item.title"
+                @click="item.click"
+              >
+                <component :is="item.icon" />
+                {{ item.title }}
+              </a-menu-item>
+            </a-menu>
+          </template>
+          <a-button type="primary">
+            {{ t("TXT_CODE_fe731dfc") }}
+            <DownOutlined />
+          </a-button>
+        </a-dropdown>
+      </div>
     </div>
-    <div class="mb-10 justify-end">
+    <div class="terminal-page-meta">
+      <TerminalNoticeBar :text="terminalMarqueeText" />
       <TerminalTopTags :info="instanceInfo?.info" :is-stopped="isStopped" />
     </div>
-    <TerminalCore
-      v-if="instanceId && daemonId"
-      :use-terminal-hook="terminalHook"
-      :instance-id="instanceId"
-      :daemon-id="daemonId"
-      :height="card.height"
-    />
+    <div class="terminal-page-console">
+      <TerminalCore
+        v-if="instanceId && daemonId"
+        :use-terminal-hook="terminalHook"
+        :instance-id="instanceId"
+        :daemon-id="daemonId"
+        :height="card.height"
+      />
+    </div>
   </div>
 
   <!-- Other Page View -->
@@ -374,6 +410,9 @@ onUnmounted(() => {
     <template #title>
       <CloudServerOutlined />
       <span class="ml-8"> {{ getInstanceName }} </span>
+      <a-button size="small" type="text" title="修改实例名" @click="openRenameDialog">
+        <EditOutlined />
+      </a-button>
       <span class="ml-8">
         <a-tag v-if="isRunning" color="green">
           <CheckCircleOutlined />
@@ -391,43 +430,258 @@ onUnmounted(() => {
       </span>
     </template>
     <template #operator>
-      <span
-        v-for="item in quickOperations"
-        :key="item.title"
-        size="default"
-        class="mr-2"
-        v-bind="item.props"
-      >
-        <IconBtn :icon="item.icon" :title="item.title" @click="item.click"></IconBtn>
-      </span>
-      <a-dropdown>
-        <template #overlay>
-          <a-menu>
-            <a-menu-item v-for="item in instanceOperations" :key="item.title" @click="item.click">
-              <component :is="item.icon"></component>
-              <span>&nbsp;{{ item.title }}</span>
-            </a-menu-item>
-          </a-menu>
-        </template>
-        <span size="default" type="primary">
-          <IconBtn :icon="DownOutlined" :title="t('TXT_CODE_fe731dfc')"></IconBtn>
+      <div class="terminal-card-operator">
+        <span
+          v-for="item in quickOperations"
+          :key="item.title"
+          size="default"
+          class="mr-2"
+          v-bind="item.props"
+        >
+          <IconBtn :icon="item.icon" :title="item.title" @click="item.click"></IconBtn>
         </span>
-      </a-dropdown>
+        <a-dropdown>
+          <template #overlay>
+            <a-menu>
+              <a-menu-item v-for="item in instanceOperations" :key="item.title" @click="item.click">
+                <component :is="item.icon"></component>
+                <span>&nbsp;{{ item.title }}</span>
+              </a-menu-item>
+            </a-menu>
+          </template>
+          <span size="default" type="primary">
+            <IconBtn :icon="DownOutlined" :title="t('TXT_CODE_fe731dfc')"></IconBtn>
+          </span>
+        </a-dropdown>
+      </div>
     </template>
     <template #body>
-      <div class="mb-6">
-        <TerminalTopTags :info="instanceInfo?.info" :is-stopped="isStopped" />
+      <div class="terminal-page-shell terminal-page-shell--embedded">
+        <div class="terminal-page-meta">
+          <TerminalNoticeBar :text="terminalMarqueeText" />
+          <TerminalTopTags :info="instanceInfo?.info" :is-stopped="isStopped" />
+        </div>
+        <div class="terminal-page-console">
+          <TerminalCore
+            v-if="instanceId && daemonId"
+            :use-terminal-hook="terminalHook"
+            :instance-id="instanceId"
+            :daemon-id="daemonId"
+            :height="card.height"
+          />
+        </div>
       </div>
-      <TerminalCore
-        v-if="instanceId && daemonId"
-        :use-terminal-hook="terminalHook"
-        :instance-id="instanceId"
-        :daemon-id="daemonId"
-        :height="card.height"
-      />
     </template>
   </CardPanel>
+
+  <a-modal v-model:open="renameDialogOpen" title="修改实例名" :confirm-loading="isRenaming" @ok="submitRename">
+    <a-form layout="vertical">
+      <a-form-item label="实例名">
+        <a-input v-model:value="nicknameDraft" :maxlength="64" show-count placeholder="请输入实例名" @press-enter="submitRename" />
+      </a-form-item>
+      <a-form-item label="用户名">
+        <a-input :value="state.userInfo?.userName || ''" disabled />
+      </a-form-item>
+    </a-form>
+  </a-modal>
 </template>
+
+<style lang="scss" scoped>
+.terminal-page-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+}
+
+.terminal-page-shell--embedded {
+  height: auto;
+}
+
+.terminal-page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: nowrap;
+  min-width: 0;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.terminal-page-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  background: var(--surface-card, var(--background-color-white));
+  backdrop-filter: saturate(145%) blur(16px);
+  -webkit-backdrop-filter: saturate(145%) blur(16px);
+  box-shadow: 0 10px 30px var(--card-shadow-color);
+}
+
+.terminal-page-console {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  min-width: 0;
+
+  > * {
+    flex: 1 1 auto;
+    min-width: 0;
+    width: 100%;
+  }
+}
+
+.terminal-page-header__left {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.terminal-page-title {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.terminal-page-badges {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.terminal-page-watcher {
+  opacity: 0.72;
+  font-variant-numeric: tabular-nums;
+}
+
+.terminal-page-header__right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: nowrap;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  max-width: 100%;
+}
+
+.terminal-page-header__right::-webkit-scrollbar {
+  display: none;
+}
+
+.terminal-page-action {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.terminal-page-tags {
+  margin-top: -2px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.terminal-card-operator {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: nowrap;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.terminal-card-operator::-webkit-scrollbar {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .terminal-page-header {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+
+  .terminal-page-header__left,
+  .terminal-page-header__right {
+    flex-basis: 100%;
+  }
+
+  .terminal-page-header__right {
+    justify-content: flex-start;
+    max-width: 100%;
+  }
+}
+
+// Mobile: the console used to be clamped to the desktop 600px card height, so on
+// a phone it collapsed into a thin strip while the header, the notice bar and the
+// two cards below it kept their full size. Size the shell against the dynamic
+// viewport instead and let the console absorb everything that is left, so the
+// terminal always dominates the screen no matter how short the phone is.
+@media (max-width: 992px) {
+  .terminal-page-shell {
+    gap: 8px;
+    // The header/nav chrome is ~104px on a phone; everything above that is
+    // terminal. min-height 0 keeps flex from collapsing the console.
+    height: calc(100vh - 104px);
+    height: calc(100dvh - 104px);
+    min-height: 380px;
+  }
+
+  // The embedded (card) variant is used inside other pages where the viewport is
+  // already shared, so give it a fixed, generous share instead.
+  .terminal-page-shell--embedded {
+    height: 78vh;
+    height: 78dvh;
+    min-height: 440px;
+  }
+
+  .terminal-page-header {
+    padding-bottom: 6px;
+    gap: 8px;
+  }
+
+  .terminal-page-title {
+    font-size: 16px;
+  }
+
+  .terminal-page-meta {
+    padding: 6px 8px;
+    gap: 6px;
+    // The notice/tag block must never squeeze the console.
+    flex: 0 0 auto;
+  }
+
+  .terminal-page-console {
+    flex: 1 1 auto;
+    min-height: 0;
+    height: auto;
+
+    > * {
+      height: 100%;
+      min-height: 0;
+    }
+  }
+}
+</style>
 
 <style lang="scss" scoped>
 .error-card {

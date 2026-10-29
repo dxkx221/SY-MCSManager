@@ -136,6 +136,7 @@ declare module 'vue' {
     TagsDialog: typeof import('./src/components/fc/TagsDialog.vue')['default']
     TaskLoadingDialog: typeof import('./src/components/fc/TaskLoadingDialog.vue')['default']
     TerminalCore: typeof import('./src/components/TerminalCore.vue')['default']
+    TerminalNoticeBar: typeof import('./src/components/TerminalNoticeBar.vue')['default']
     TerminalTags: typeof import('./src/components/TerminalTags.vue')['default']
     TerminalTopTags: typeof import('./src/components/TerminalTopTags.vue')['default']
     TextContainer: typeof import('./src/components/TextContainer.vue')['default']

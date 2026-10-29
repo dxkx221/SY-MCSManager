@@ -7,9 +7,10 @@ import { t } from "@/lang/i18n";
 import { getInstanceOutputLog } from "@/services/apis/instance";
 import { useLayoutContainerStore } from "@/stores/useLayoutContainerStore";
 import { CodeOutlined, DeleteOutlined, LoadingOutlined } from "@ant-design/icons-vue";
+import { useResizeObserver } from "@vueuse/core";
 import { Terminal } from "@xterm/xterm";
 import { message } from "ant-design-vue";
-import { onMounted, ref } from "vue";
+import { nextTick, onMounted, ref } from "vue";
 import { encodeConsoleColor, type UseTerminalHook } from "../hooks/useTerminal";
 import { getRandomId } from "../tools/randId";
 
@@ -38,6 +39,7 @@ const {
   socketAddress,
   execute: setUpTerminal,
   initTerminalWindow,
+  fitTerminal,
   sendCommand,
   clearTerminal,
   writeHistoryLog
@@ -50,6 +52,7 @@ const canCommand = useInstancePermission(() => props.daemonId, () => props.insta
 );
 
 const terminalDomId = `terminal-window-${getRandomId()}`;
+const terminalStageRef = ref<HTMLElement | null>(null);
 
 const socketError = ref<Error>();
 const { isXhrPollError, xhrPollErrorReason } = useXhrPollError(socketError);
@@ -71,13 +74,17 @@ const handleClickHistoryItem = (item: string) => {
 
 const initTerminal = async () => {
   if (containerState.isDesignMode) return;
-  const dom = document.getElementById(terminalDomId);
+  const dom = terminalStageRef.value || document.getElementById(terminalDomId);
   if (dom) {
     const term = initTerminalWindow(dom);
     return term;
   }
   throw new Error(t("TXT_CODE_42bcfe0c"));
 };
+
+useResizeObserver(terminalStageRef, () => {
+  fitTerminal();
+});
 
 events.on("opened", () => {
   message.success(t("TXT_CODE_e13abbb1"));
@@ -122,6 +129,8 @@ onMounted(async () => {
       });
     }
     term = await initTerminal();
+    await nextTick();
+    fitTerminal();
   } catch (error: any) {
     console.error(error);
     throw error;
@@ -152,9 +161,10 @@ onMounted(async () => {
         <div
           v-if="!containerState.isDesignMode"
           :id="terminalDomId"
-          :style="{ height: props.height }"
+          ref="terminalStageRef"
+          class="terminal-stage"
         ></div>
-        <div v-else :style="{ height: props.height }">
+        <div v-else ref="terminalStageRef" class="terminal-stage">
           <p class="terminal-design-tip">{{ $t("TXT_CODE_7ac6f85c") }}</p>
         </div>
       </div>
@@ -281,6 +291,13 @@ onMounted(async () => {
 }
 .console-wrapper {
   position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  height: 100%;
+  width: 100%;
+  min-width: 0;
 
   .terminal-loading {
     z-index: 12;
@@ -295,12 +312,12 @@ onMounted(async () => {
     margin-right: 20px;
     padding-bottom: 50px;
     padding-left: 50px;
-    border-radius: 6px;
+    border-radius: 8px;
     color: #fff;
 
     &:hover {
       ul {
-        transition: all 1s;
+        transition: opacity 0.2s ease;
         opacity: 0.8;
       }
     }
@@ -328,23 +345,40 @@ onMounted(async () => {
     border: 1px solid var(--card-border-color);
     position: relative;
     overflow: hidden;
-    height: 100%;
-    background-color: #1e1e1e;
-    padding: 8px;
-    border-radius: 6px;
-    overflow: hidden;
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    background:
+      linear-gradient(180deg, rgba(30, 30, 30, 0.98) 0%, rgba(22, 22, 22, 0.98) 100%);
+    padding: 12px;
+    border-radius: 10px;
     display: flex;
     flex-direction: column;
+
     .terminal-container {
-      // min-width: 1200px;
-      height: 100%;
+      flex: 1 1 auto;
+      min-height: 0;
+      width: 100%;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
     }
 
-    margin-bottom: 12px;
+    .terminal-stage {
+      flex: 1 1 auto;
+      min-height: 0;
+      width: 100%;
+      min-width: 0;
+    }
+
+    margin-bottom: 0;
   }
 
   .command-input {
     position: relative;
+    flex: 0 0 auto;
+    z-index: 3;
+    width: 100%;
 
     .history {
       display: flex;
@@ -375,6 +409,34 @@ onMounted(async () => {
 
   .terminal-design-tip {
     color: rgba(255, 255, 255, 0.584);
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+}
+
+:deep(.xterm) {
+  width: 100% !important;
+  height: 100% !important;
+}
+
+:deep(.xterm-viewport),
+:deep(.xterm-screen) {
+  width: 100% !important;
+  height: 100% !important;
+}
+
+@media (max-width: 992px) {
+  .console-wrapper {
+    gap: 8px;
+    width: 100%;
+  }
+
+  .terminal-wrapper {
+    padding: 6px;
   }
 }
 </style>

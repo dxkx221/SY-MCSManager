@@ -90,6 +90,8 @@ export interface RedeemCodeItem {
   planName?: string;
   durationLabel?: string;
   batchCount?: number;
+  singleUserOnly?: boolean;
+  redeemedUsers?: string[];
 }
 
 export interface RedeemBatchItem {
@@ -104,6 +106,7 @@ export interface RedeemBatchItem {
   createdBy: string;
   createdAt: number;
   note: string;
+  singleUserOnly?: boolean;
 }
 
 export const listRedeemCodes = useDefineApi<
@@ -118,7 +121,7 @@ export const listRedeemCodes = useDefineApi<
 
 export const createRedeemCode = useDefineApi<
   {
-    data: { hours: number; maxUses: number; config: string; note?: string; planId?: string };
+    data: { hours: number; maxUses: number; config: string; note?: string; planId?: string; singleUserOnly?: boolean };
   },
   { code: string; batch: RedeemBatchItem }
 >({
@@ -128,7 +131,7 @@ export const createRedeemCode = useDefineApi<
 
 export const batchCreateRedeemCodes = useDefineApi<
   {
-    data: { count: number; hours: number; maxUses: number; config: string; note?: string; planId?: string };
+    data: { count: number; hours: number; maxUses: number; config: string; note?: string; planId?: string; singleUserOnly?: boolean };
   },
   { codes: string[]; count: number; batch: RedeemBatchItem }
 >({
@@ -172,6 +175,7 @@ export interface RedeemPlanItem {
   networkMode: string;
   portsEnabled: boolean;
   ports: string;
+  extraVolumes: string[];
   envEnabled: boolean;
   env: string;
   startupCmd: string;
@@ -184,6 +188,7 @@ export interface RedeemPlanItem {
   note: string;
   createdBy: string;
   createdAt: number;
+  supplyApiEnabled?: boolean;
 }
 
 export const listRedeemPlans = useDefineApi<
@@ -208,6 +213,7 @@ export const createRedeemPlan = useDefineApi<
       networkMode?: string;
       portsEnabled?: boolean;
       ports?: string;
+      extraVolumes?: string[];
       envEnabled?: boolean;
       env?: string;
       startupCmd?: string;
@@ -241,6 +247,7 @@ export const updateRedeemPlan = useDefineApi<
       networkMode?: string;
       portsEnabled?: boolean;
       ports?: string;
+      extraVolumes?: string[];
       envEnabled?: boolean;
       env?: string;
       startupCmd?: string;
@@ -266,6 +273,22 @@ export const deleteRedeemPlans = useDefineApi<
   boolean
 >({
   url: "/api/redeem/plans",
+  method: "DELETE"
+});
+
+export const rotatePlanSupplyApiToken = useDefineApi<
+  { data: { id: string } },
+  { token: string; plan: RedeemPlanItem }
+>({
+  url: "/api/redeem/plans/supply-token",
+  method: "POST"
+});
+
+export const disablePlanSupplyApi = useDefineApi<
+  { data: { id: string } },
+  RedeemPlanItem
+>({
+  url: "/api/redeem/plans/supply-token",
   method: "DELETE"
 });
 

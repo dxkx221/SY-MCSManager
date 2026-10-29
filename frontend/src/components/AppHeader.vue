@@ -113,53 +113,55 @@ const openPhoneMenu = (b = false) => {
 
   <!-- Menus for phone -->
   <header v-if="isPhone" class="app-header-content-for-phone">
-    <CardPanel class="card-panel">
+    <CardPanel class="card-panel" :padding="false">
       <template #body>
-        <div class="phone-header-row">
-          <div class="phone-header-actions phone-header-actions--left">
-            <a-button
-              v-if="appState.userInfo"
-              type="text"
-              :icon="h(MenuUnfoldOutlined)"
-              size="small"
-              @click="openPhoneMenu(true)"
-            ></a-button>
-          </div>
-          <div class="phone-header-logo">
-            <img :src="logoImage || logo" alt="MCSManager" @error="handleLogoError" />
-          </div>
-          <div class="phone-header-actions phone-header-actions--right">
-            <GlobalSearch />
-            <a-dropdown v-if="mobileAppMenus.length" placement="bottomRight" trigger="click">
+        <div class="phone-header-inner">
+          <div class="phone-header-row">
+            <div class="phone-header-actions phone-header-actions--left">
               <a-button
-                class="phone-nav-button"
+                v-if="appState.userInfo"
                 type="text"
-                :icon="h(MoreOutlined)"
-                :aria-label="t('NAV_MORE_ACTIONS')"
+                :icon="h(MenuUnfoldOutlined)"
                 size="small"
-                @click.prevent
-              />
-              <template #overlay>
-                <a-menu @click="(info: any) => handleMobileAppMenuClick(info.key)">
-                  <template v-for="(item, index) in mobileAppMenus" :key="index">
-                    <a-sub-menu v-if="item.menus?.length" :key="`submenu-${index}`">
-                      <template #icon><component :is="item.icon" /></template>
-                      <template #title>{{ item.title }}</template>
-                      <a-menu-item
-                        v-for="option in item.menus"
-                        :key="`${index}:${option.value}`"
-                      >
-                        {{ option.title }}
+                @click="openPhoneMenu(true)"
+              ></a-button>
+            </div>
+            <div class="phone-header-logo">
+              <img :src="logoImage || logo" alt="MCSManager" @error="handleLogoError" />
+            </div>
+            <div class="phone-header-actions phone-header-actions--right">
+              <GlobalSearch />
+              <a-dropdown v-if="mobileAppMenus.length" placement="bottomRight" trigger="click">
+                <a-button
+                  class="phone-nav-button"
+                  type="text"
+                  :icon="h(MoreOutlined)"
+                  :aria-label="t('NAV_MORE_ACTIONS')"
+                  size="small"
+                  @click.prevent
+                />
+                <template #overlay>
+                  <a-menu @click="(info: any) => handleMobileAppMenuClick(info.key)">
+                    <template v-for="(item, index) in mobileAppMenus" :key="index">
+                      <a-sub-menu v-if="item.menus?.length" :key="`submenu-${index}`">
+                        <template #icon><component :is="item.icon" /></template>
+                        <template #title>{{ item.title }}</template>
+                        <a-menu-item
+                          v-for="option in item.menus"
+                          :key="`${index}:${option.value}`"
+                        >
+                          {{ option.title }}
+                        </a-menu-item>
+                      </a-sub-menu>
+                      <a-menu-item v-else :key="String(index)">
+                        <template #icon><component :is="item.icon" /></template>
+                        {{ item.title }}
                       </a-menu-item>
-                    </a-sub-menu>
-                    <a-menu-item v-else :key="String(index)">
-                      <template #icon><component :is="item.icon" /></template>
-                      {{ item.title }}
-                    </a-menu-item>
-                  </template>
-                </a-menu>
-              </template>
-            </a-dropdown>
+                    </template>
+                  </a-menu>
+                </template>
+              </a-dropdown>
+            </div>
           </div>
         </div>
       </template>
@@ -230,15 +232,19 @@ const openPhoneMenu = (b = false) => {
 .app-header-content-for-phone {
   position: relative;
   z-index: 30;
-  min-height: calc(60px + env(safe-area-inset-top));
+  min-height: calc(52px + env(safe-area-inset-top));
   width: 100%;
   padding-top: env(safe-area-inset-top);
   box-sizing: border-box;
 
   .card-panel {
     background-color: var(--app-header-bg);
-    margin-top: 8px;
+    margin-top: 0;
     button { color: var(--app-header-text-color) !important; }
+  }
+
+  .phone-header-inner {
+    padding: 8px 8px 7px;
   }
 
   .phone-header-row {
@@ -281,21 +287,32 @@ const openPhoneMenu = (b = false) => {
 
 @media (max-width: 480px) {
   .app-header-content-for-phone {
-    min-height: calc(56px + env(safe-area-inset-top));
+    min-height: calc(48px + env(safe-area-inset-top));
     padding: env(safe-area-inset-top) 8px 0;
     box-sizing: border-box;
 
     .card-panel {
-      margin-top: 4px;
+      margin-top: 0;
       border-radius: 12px;
     }
 
-    .card-panel > * { min-width: 0; }
-    .card-panel .ant-card-body { padding: 8px 10px !important; }
+    .phone-header-inner { padding: 6px 6px 5px; }
     .phone-header-logo img { max-width: min(96px, 28vw); height: 16px !important; }
     .phone-nav-button { margin: 0 !important; }
     :deep(.ant-btn) { min-width: 32px; min-height: 32px; padding: 4px 5px; }
   }
+}
+
+.phone-menu-drawer :deep(.ant-drawer-content-wrapper) {
+  box-shadow: 0 -16px 44px rgba(0, 0, 0, 0.16);
+}
+
+.phone-menu-drawer :deep(.ant-drawer-header) {
+  padding: 12px 16px 8px;
+}
+
+.phone-menu-drawer :deep(.ant-drawer-body) {
+  padding: 10px 12px 14px;
 }
 
 

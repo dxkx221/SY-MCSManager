@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from "vue";
+import { ref, computed, onMounted, h } from "vue";
 import { t } from "@/lang/i18n";
 import { message, Modal, type FormInstance } from "ant-design-vue";
 import { DownOutlined, UserOutlined, SearchOutlined } from "@ant-design/icons-vue";
@@ -16,7 +16,11 @@ import {
   deleteUser as deleteUserApi,
   addUser as addUserApi,
   editUserInfo,
-  ssoUnbind as ssoUnbindApi
+  ssoUnbind as ssoUnbindApi,
+  exportUserAccounts,
+  previewUserImport,
+  importUserAccounts,
+  type UserImportPreview
 } from "@/services/apis";
 import type { LayoutCard } from "@/types/index";
 import type { BaseUserInfo, EditUserInfo } from "@/types/user";
@@ -114,6 +118,91 @@ const data = ref<dataType>();
 const dataSource = computed(() => data?.value?.data);
 const selectedUsers = ref<string[]>([]);
 const currentRole = ref("");
+const importDialogOpen = ref(false);
+const importBusy = ref(false);
+const importArchive = ref<any>();
+const importPreview = ref<UserImportPreview>();
+const importFileInput = ref<HTMLInputElement>();
+
+const handleExportAccounts = () => {
+  Modal.confirm({
+    title: "导出账号数据",
+    content: "导出文件包含密码摘要和实例配置，请妥善保管。不会导出 API 密钥、双重验证密钥、SSO 绑定或实例运行目录中的文件。",
+    okText: "导出",
+    onOk: async () => {
+      try {
+        const { execute } = exportUserAccounts();
+        const result = await execute();
+        const archive = result.value;
+        if (!archive) throw new Error("导出数据为空");
+        const blob = new Blob([JSON.stringify(archive, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `mcsm-accounts-${new Date().toISOString().slice(0, 10)}.json`;
+        link.click();
+        URL.revokeObjectURL(url);
+        message.success("账号数据已导出");
+      } catch (error: any) {
+        reportErrorMsg(error.message);
+      }
+    }
+  });
+};
+
+const handleImportFile = async (event: Event) => {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = "";
+  if (!file) return;
+  try {
+    const archive = JSON.parse(await file.text());
+    const { execute } = previewUserImport();
+    const result = await execute({ data: archive });
+    if (!result.value) throw new Error("无法读取导入预览");
+    importArchive.value = archive;
+    importPreview.value = result.value;
+    importDialogOpen.value = true;
+  } catch (error: any) {
+    reportErrorMsg(error.message || "导入文件无效");
+  }
+};
+
+const handleImportAccounts = async () => {
+  if (!importArchive.value || !importPreview.value) return;
+  importBusy.value = true;
+  try {
+    const selectedInstances = importPreview.value.users.flatMap((user) => user.instances)
+      .filter((item) => item.selected).map((item) => item.key);
+    const { execute } = importUserAccounts();
+    const result = await execute({ data: { archive: importArchive.value, selectedInstances } });
+    const summary = result.value;
+    if (!summary) throw new Error("导入结果为空");
+    message.success(`导入 ${summary.imported} 个账号，关联 ${summary.linkedInstances} 个实例，新建实例 ${summary.createdInstances} 个`);
+    if (summary.skippedUsers.length || summary.skippedInstances.length || summary.instanceIdMappings.length) {
+      Modal.info({
+        title: summary.skippedUsers.length || summary.skippedInstances.length ? "导入结果详情" : "实例 UUID 已更新",
+        width: 640,
+        content: () => h("div", [
+          ...(summary.skippedUsers.length ? [h("p", `用户名已存在，已跳过：${summary.skippedUsers.join("、")}`)] : []),
+          ...(summary.skippedInstances.length ? [h("p", `实例未关联：${summary.skippedInstances.join("；")}`)] : []),
+          ...(summary.instanceIdMappings.length ? [
+            h("p", "目标节点上原实例不存在，已通过节点现有接口新建实例并关联新 UUID："),
+            ...summary.instanceIdMappings.map((item) => h("p", `${item.userName} / ${item.nickname || item.daemonId}: ${item.sourceInstanceUuid} → ${item.targetInstanceUuid}`))
+          ] : [])
+        ])
+      });
+    }
+    importDialogOpen.value = false;
+    importArchive.value = undefined;
+    importPreview.value = undefined;
+    await fetchData();
+  } catch (error: any) {
+    reportErrorMsg(error.message);
+  } finally {
+    importBusy.value = false;
+  }
+};
 
 const handleToUserResources = (user: BaseUserInfo) => {
   toPage({
@@ -332,6 +421,44 @@ onMounted(async () => {
 
 <template>
   <a-modal
+    v-model:open="importDialogOpen"
+    centered
+    width="760px"
+    title="导入账号数据"
+    :confirm-loading="importBusy"
+    ok-text="开始导入"
+    cancel-text="取消"
+    @ok="handleImportAccounts"
+  >
+    <a-alert
+      type="warning"
+      show-icon
+      message="同名账号会跳过，不会覆盖当前账号。可用节点上缺失的实例会按导出配置新建并分配新 UUID；节点不可用或配置缺失时跳过。实例文件不会迁移。"
+    />
+    <div v-for="user in importPreview?.users || []" :key="user.userName" class="import-user">
+      <a-typography-text strong>{{ user.userName }}</a-typography-text>
+      <a-tag v-if="user.exists" color="orange">用户名已存在，将跳过</a-tag>
+      <template v-if="user.instances.length">
+        <div v-for="instance in user.instances" :key="instance.key" class="import-instance">
+          <a-checkbox
+            v-model:checked="instance.selected"
+            :disabled="user.exists || !instance.nodeAvailable || (!instance.instanceExists && !instance.configAvailable)"
+          >
+            {{ instance.nickname || instance.instanceUuid }}
+            <span class="import-instance-meta">({{ instance.daemonId }} / {{ instance.instanceUuid }})</span>
+          </a-checkbox>
+          <a-tag v-if="!instance.nodeAvailable" color="red">节点不可用，跳过</a-tag>
+          <a-tag v-else-if="instance.instanceExists" color="green">实例已存在，直接关联</a-tag>
+          <a-tag v-else-if="instance.configAvailable" color="blue">将按导出配置新建（新 UUID）</a-tag>
+          <a-tag v-else color="orange">无实例配置，跳过</a-tag>
+        </div>
+      </template>
+      <a-empty v-else :image="false" description="没有关联实例" />
+    </div>
+  </a-modal>
+
+  <input ref="importFileInput" type="file" accept="application/json,.json" hidden @change="handleImportFile" />
+  <a-modal
     v-model:open="userDialog.status"
     centered
     :destroy-on-close="true"
@@ -414,6 +541,12 @@ onMounted(async () => {
             <a-dropdown>
               <template #overlay>
                 <a-menu>
+                  <a-menu-item key="export" @click="handleExportAccounts">
+                    导出账号数据
+                  </a-menu-item>
+                  <a-menu-item key="import" @click="importFileInput?.click()">
+                    导入账号数据
+                  </a-menu-item>
                   <a-menu-item key="1" @click="handleAddUser">
                     {{ t("TXT_CODE_e83ffa03") }}
                   </a-menu-item>
@@ -544,5 +677,23 @@ onMounted(async () => {
   @media (max-width: 992px) {
     width: 100% !important;
   }
+}
+
+.import-user {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--ant-color-border-secondary, #f0f0f0);
+}
+
+.import-instance {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 0 0 18px;
+}
+
+.import-instance-meta {
+  color: #888;
+  font-size: 12px;
 }
 </style>

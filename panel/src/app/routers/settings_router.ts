@@ -30,6 +30,21 @@ router.get("/setting", permission({ level: ROLE.ADMIN }), async (ctx) => {
   ctx.body = systemConfig;
 });
 
+// The terminal notice is safe to expose independently from the admin-only
+// settings payload so regular users can see it on the terminal page.
+router.get("/terminal-marquee", async (ctx) => {
+  ctx.body = { terminalMarqueeText: systemConfig?.terminalMarqueeText || "" };
+});
+
+router.put("/terminal-marquee", permission({ level: ROLE.ADMIN }), async (ctx) => {
+  const body = ctx.request.body as { terminalMarqueeText?: unknown };
+  if (systemConfig && body?.terminalMarqueeText != null) {
+    systemConfig.terminalMarqueeText = String(body.terminalMarqueeText).trim().slice(0, 500);
+    saveSystemConfig(systemConfig);
+  }
+  ctx.body = { terminalMarqueeText: systemConfig?.terminalMarqueeText || "" };
+});
+
 // [Top-level Permission]
 // Update panel configuration items
 router.put("/setting", permission({ level: ROLE.ADMIN }), async (ctx) => {
@@ -73,6 +88,8 @@ router.put("/setting", permission({ level: ROLE.ADMIN }), async (ctx) => {
 
     // Public registration
     if (config.publicRegister != null) systemConfig.publicRegister = Boolean(config.publicRegister);
+    if (config.terminalMarqueeText != null)
+      systemConfig.terminalMarqueeText = String(config.terminalMarqueeText).trim().slice(0, 500);
     if (config.socialModerationEnabled != null) systemConfig.socialModerationEnabled = Boolean(config.socialModerationEnabled);
     if (config.socialSensitiveWords != null) {
       if (!Array.isArray(config.socialSensitiveWords)) throw new Error("socialSensitiveWords must be an array");

@@ -19,13 +19,19 @@ import Watermark from "./widgets/Watermark.vue";
 import { useAppStateStore } from "./stores/useAppStateStore";
 import { useLayoutContainerStore } from "./stores/useLayoutContainerStore";
 import { closeAppLoading, setLoadingTitle } from "./tools/dom";
+import { useRoute } from "vue-router";
+import { nextTick, onBeforeUnmount, ref, watch } from "vue";
 
 const { hasBgImage, initAppTheme, useSidebarLayout } = useAppConfigStore();
 const { containerState } = useLayoutContainerStore();
 const { state: appState } = useAppStateStore();
 const { isPhone } = useScreen();
+const route = useRoute();
 
 const GLOBAL_COMPONENTS = [InputDialogProvider, MyselfInfoDialog, UploadBubble, AnnouncementDialog];
+const isPageSwitching = ref(false);
+let pageSwitchTimer: ReturnType<typeof setTimeout> | undefined;
+let pageSwitchReady = false;
 
 [Button, Select, Input, Table].forEach((element) => {
   element.props.size.default = "large";
@@ -42,6 +48,24 @@ onMounted(async () => {
   setLoadingTitle("Loading application settings...");
   await initAppTheme();
   closeAppLoading();
+  pageSwitchReady = true;
+});
+
+watch(
+  () => route.fullPath,
+  async () => {
+    if (!pageSwitchReady) return;
+    if (pageSwitchTimer) clearTimeout(pageSwitchTimer);
+    isPageSwitching.value = true;
+    await nextTick();
+    pageSwitchTimer = setTimeout(() => {
+      isPageSwitching.value = false;
+    }, 180);
+  }
+);
+
+onBeforeUnmount(() => {
+  if (pageSwitchTimer) clearTimeout(pageSwitchTimer);
 });
 </script>
 
@@ -56,10 +80,21 @@ onMounted(async () => {
           'app-layout-sidebar-only': useSidebarLayout,
           'has-mobile-bottom-nav': isPhone && !useSidebarLayout && Boolean(appState.userInfo)
         }"
-      >
+        >
         <AppHeader v-if="!useSidebarLayout" :style="designModeNavStyle" />
         <Breadcrumbs v-if="appState.userInfo" />
-        <RouterView />
+        <RouterView v-slot="{ Component, route: viewRoute }">
+          <Transition name="page-shell-fade" mode="out-in">
+            <component :is="Component" :key="viewRoute.fullPath" />
+          </Transition>
+        </RouterView>
+        <Transition name="page-switch-mask">
+          <div v-if="isPageSwitching" class="page-switch-loading" aria-live="polite">
+            <a-spin size="large" />
+            <div class="page-switch-loading__ring"></div>
+            <div class="page-switch-loading__text">页面载入中</div>
+          </div>
+        </Transition>
       </main>
     </div>
 
@@ -74,3 +109,87 @@ onMounted(async () => {
     <Watermark />
   </AppConfigProvider>
 </template>
+
+<style lang="scss">
+.page-shell-fade-enter-active,
+.page-shell-fade-leave-active {
+  transition:
+    opacity 0.18s ease,
+    transform 0.18s ease;
+}
+
+.page-shell-fade-enter-from,
+.page-shell-fade-leave-to {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+.page-switch-mask-enter-active,
+.page-switch-mask-leave-active {
+  transition: opacity 0.18s ease;
+}
+
+.page-switch-mask-enter-from,
+.page-switch-mask-leave-to {
+  opacity: 0;
+}
+
+.page-switch-loading {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: rgba(255, 255, 255, 0.42);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  pointer-events: none;
+}
+
+.page-switch-loading__ring {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  border: 1px solid rgba(200, 95, 126, 0.14);
+  background: radial-gradient(circle, rgba(200, 95, 126, 0.16), transparent 64%);
+  animation: page-switch-breathe 1.8s ease-in-out infinite;
+}
+
+.page-switch-loading__text {
+  font-size: 13px;
+  color: var(--text-primary, var(--text-color));
+  letter-spacing: 0;
+  animation: page-switch-pulse 1.8s ease-in-out infinite;
+}
+
+:global(body.app-dark-theme) .page-switch-loading {
+  background: rgba(9, 12, 18, 0.52);
+}
+
+@keyframes page-switch-breathe {
+  0%,
+  100% {
+    transform: scale(0.94);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes page-switch-pulse {
+  0%,
+  100% {
+    opacity: 0.58;
+    transform: translateY(0);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(-1px);
+  }
+}
+</style>

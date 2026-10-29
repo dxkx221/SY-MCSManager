@@ -118,6 +118,18 @@ const toTerminal = (instance: UserInstance) => {
   margin: 0 auto;
 }
 
+.mobile-instance-actions-drawer :deep(.ant-drawer-content-wrapper) {
+  box-shadow: 0 -18px 48px rgba(0, 0, 0, 0.18);
+}
+
+.mobile-instance-actions-drawer :deep(.ant-drawer-header) {
+  padding: 12px 16px 8px;
+}
+
+.mobile-instance-actions-drawer :deep(.ant-drawer-body) {
+  padding: 10px 12px 14px;
+}
+
 .instance-action-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(260px, 0.92fr);
@@ -160,9 +172,16 @@ const toTerminal = (instance: UserInstance) => {
 }
 
 @media (max-width: 640px) {
+  .mobile-instance-actions-drawer :deep(.ant-drawer-body) {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+
   .instance-action-card {
     grid-template-columns: minmax(0, 1fr);
     align-items: stretch;
+    gap: 10px;
+    padding: 10px 0;
   }
 }
 

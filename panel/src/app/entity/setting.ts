@@ -106,6 +106,9 @@ export default class SystemConfig {
   // Whether to enable public registration
   publicRegister = false;
 
+  // Terminal top marquee / notice text
+  terminalMarqueeText = "";
+
   // Social moderation. Keep the list explicit and configurable by the panel owner.
   socialSensitiveWords: string[] = ["赌博", "诈骗", "博彩", "毒品", "裸聊"];
   socialModerationEnabled = true;

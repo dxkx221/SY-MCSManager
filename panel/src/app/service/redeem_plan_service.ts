@@ -1,4 +1,5 @@
 import { customAlphabet } from "nanoid";
+import { createHash, randomBytes, timingSafeEqual } from "crypto";
 import RedeemPlan, { planDurationToHours } from "../entity/redeem_plan";
 import StorageSystem from "../common/system_storage";
 
@@ -25,6 +26,8 @@ export function isolateRedeemDockerWorkspace(config: any) {
   docker.workingDir = isToolDeltaImage || !requestedWorkingDir || requestedWorkingDir === "/"
     ? DEFAULT_DOCKER_WORKING_DIR
     : requestedWorkingDir;
+  if (docker.memorySwap == null) docker.memorySwap = 0;
+  if (docker.memorySwappiness == null) docker.memorySwappiness = 0;
   config.docker = docker;
   return config;
 }
@@ -80,6 +83,7 @@ export function planToInstanceConfig(plan: RedeemPlan): Partial<IGlobalInstanceC
   if (plan.cpu > 0) docker.cpuUsage = plan.cpu;
   docker.networkMode = plan.networkMode?.trim() || "bridge";
   if (plan.portsEnabled && plan.ports) docker.ports = plan.ports.split("\n").map((s) => s.trim()).filter(Boolean);
+  if (Array.isArray(plan.extraVolumes) && plan.extraVolumes.length) docker.extraVolumes = [...plan.extraVolumes];
   if (plan.envEnabled && plan.env) docker.env = plan.env.split("\n").map((s) => s.trim()).filter(Boolean);
   if (plan.maxSpace > 0) docker.maxSpace = plan.maxSpace;
 
@@ -135,11 +139,12 @@ class RedeemPlanService {
     );
   }
 
-  createPlan(plan: Omit<RedeemPlan, "id" | "createdAt">): RedeemPlan {
+  createPlan(plan: Omit<RedeemPlan, "id" | "createdAt" | "supplyApiTokenHash">): RedeemPlan {
     const entity: RedeemPlan = {
       ...plan,
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      createdAt: Date.now()
+      createdAt: Date.now(),
+      supplyApiTokenHash: ""
     } as RedeemPlan;
     this._plans = this.plans;
     this._plans.push(entity);
@@ -147,7 +152,7 @@ class RedeemPlanService {
     return entity;
   }
 
-  updatePlan(id: string, updates: Partial<Omit<RedeemPlan, "id" | "createdAt" | "createdBy">>): RedeemPlan | null {
+  updatePlan(id: string, updates: Partial<Omit<RedeemPlan, "id" | "createdAt" | "createdBy" | "supplyApiTokenHash">>): RedeemPlan | null {
     const idx = this.plans.findIndex((p) => p.id === id);
     if (idx === -1) return null;
     this.plans[idx] = { ...this.plans[idx], ...updates };
@@ -159,8 +164,40 @@ class RedeemPlanService {
     return this.plans.find((p) => p.id === id) ?? null;
   }
 
-  listPlans(): RedeemPlan[] {
-    return [...this.plans].sort((a, b) => b.createdAt - a.createdAt);
+  getClientPlan(plan: RedeemPlan): Omit<RedeemPlan, "supplyApiTokenHash"> & { supplyApiEnabled: boolean } {
+    const { supplyApiTokenHash, ...clientPlan } = plan;
+    return { ...clientPlan, supplyApiEnabled: Boolean(supplyApiTokenHash) };
+  }
+
+  rotateSupplyApiToken(id: string): { token: string; plan: RedeemPlan } | null {
+    const plan = this.getPlan(id);
+    if (!plan) return null;
+    const token = randomBytes(32).toString("hex");
+    plan.supplyApiTokenHash = createHash("sha256").update(token).digest("hex");
+    this.save();
+    return { token, plan };
+  }
+
+  disableSupplyApi(id: string): RedeemPlan | null {
+    const plan = this.getPlan(id);
+    if (!plan) return null;
+    plan.supplyApiTokenHash = "";
+    this.save();
+    return plan;
+  }
+
+  verifySupplyApiToken(plan: RedeemPlan, token: string): boolean {
+    if (!/^[a-f0-9]{64}$/i.test(plan.supplyApiTokenHash || "")) return false;
+    if (!/^[a-f0-9]{64}$/i.test(token || "")) return false;
+    const providedHash = createHash("sha256").update(token).digest();
+    const savedHash = Buffer.from(plan.supplyApiTokenHash, "hex");
+    return savedHash.length === providedHash.length && timingSafeEqual(savedHash, providedHash);
+  }
+
+  listPlans(): Array<Omit<RedeemPlan, "supplyApiTokenHash"> & { supplyApiEnabled: boolean }> {
+    return [...this.plans]
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .map((plan) => this.getClientPlan(plan));
   }
 
   deletePlan(id: string): boolean {

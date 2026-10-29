@@ -25,6 +25,23 @@ export async function middleware(
     ctx.body = error;
   }
 
+  // Third-party supply endpoints must answer with their own documented schema
+  // (e.g. {"secrets": [...]}). They opt out of the {status, data, time} envelope
+  // by setting ctx.state.rawResponse = true, otherwise the consuming platform
+  // cannot find the payload it was promised.
+  if (ctx.state?.rawResponse) {
+    // Still surface unexpected failures as a clean 5xx JSON body instead of
+    // letting an Error object (or a null body) reach the HTTP layer.
+    if (ctx.body instanceof Error) {
+      ctx.status = 500;
+      ctx.body = JSON.stringify({ error: ctx.body.message || "Internal Server Error" });
+    } else if (ctx.status >= 500 || (ctx.status !== 401 && ctx.status !== 400 && (ctx.body === null || ctx.body === undefined))) {
+      ctx.status = ctx.status >= 500 ? ctx.status : 500;
+      ctx.body = JSON.stringify({ error: "Internal Server Error" });
+    }
+    return;
+  }
+
   if (systemConfig?.crossDomain) {
     ctx.response.set("Access-Control-Allow-Origin", "*");
     ctx.response.set("Access-Control-Allow-Methods", "PUT, POST, GET, DELETE, OPTIONS");
