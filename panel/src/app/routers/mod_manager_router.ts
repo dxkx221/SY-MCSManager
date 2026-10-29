@@ -10,6 +10,7 @@ import { hasInstancePermissionByUuid } from "../service/permission_service";
 import RemoteRequest from "../service/remote_command";
 import RemoteServiceSubsystem from "../service/remote_service";
 import { systemConfig } from "../setting";
+import { checkFileName } from "../utils/safe";
 import { checkSafeUrl } from "../utils/url";
 
 const router = new Router({ prefix: "/mod" });
@@ -179,17 +180,24 @@ router.post(
       const { daemonId, uuid, url, fileName, projectType, fallbackUrl, extraInfo } =
         ctx.request.body;
 
-      // Validate URL to prevent SSRF attacks
-      if (!checkSafeUrl(url)) {
+      // Validate URL to prevent SSRF attacks (async: resolves DNS)
+      if (!(await checkSafeUrl(url))) {
         ctx.status = 400;
         ctx.body = new Error("Invalid or unsafe URL");
         return;
       }
 
       // Validate fallbackUrl if provided
-      if (fallbackUrl && !checkSafeUrl(fallbackUrl)) {
+      if (fallbackUrl && !(await checkSafeUrl(fallbackUrl))) {
         ctx.status = 400;
         ctx.body = new Error("Invalid or unsafe fallback URL");
+        return;
+      }
+
+      // Reject unsafe file names to avoid path traversal / header injection
+      if (fileName && !checkFileName(String(fileName))) {
+        ctx.status = 400;
+        ctx.body = new Error("Invalid file name");
         return;
       }
 

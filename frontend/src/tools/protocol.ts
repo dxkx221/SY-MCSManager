@@ -1,8 +1,27 @@
 import { removeTrail } from "./string";
 
+/**
+ * 取当前前端"对外可访问的主机名"。
+ *
+ * 原实现直接用 window.location.hostname，隐含假设「前端与 Daemon 在同一台机器」。
+ * 多前端架构下这个假设不成立：用户访问的是前端节点 fe1/fe2，
+ * 而 Daemon 可能在完全另一台机器上，直接用 hostname 会拼出错误地址。
+ *
+ * 因此支持在 index.html 里预先注入一个覆盖值：
+ *   <script>window.__MCSM_DAEMON_HOST__ = "mmc.mcszy.cn";</script>
+ * 未注入时保持原有行为，不破坏单机部署。
+ */
+function currentFrontendHost(): string {
+  const injected = (window as any).__MCSM_DAEMON_HOST__;
+  if (typeof injected === "string" && injected.trim().length > 0) {
+    return injected.trim();
+  }
+  return window.location.hostname;
+}
+
 export function parseIp(ip: string) {
   if (ip.toLowerCase() === "localhost" || ip === "127.0.0.1") {
-    return window.location.hostname;
+    return currentFrontendHost();
   }
   return ip;
 }
@@ -79,7 +98,7 @@ export function parseForwardAddress(addr: string, require: "http" | "ws") {
   // Reassemble the address based on the separated port and ip
   const checkAddr = onlyAddr.toLocaleLowerCase();
   if (checkAddr.indexOf("localhost") === 0 || checkAddr.indexOf("127.0.0.") === 0) {
-    addr = `${protocol}${window.location.hostname}${daemonPort ? `:${daemonPort}` : ""}${
+    addr = `${protocol}${currentFrontendHost()}${daemonPort ? `:${daemonPort}` : ""}${
       path ?? ""
     }`;
   } else {

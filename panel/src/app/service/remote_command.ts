@@ -22,6 +22,18 @@ export default class RemoteRequest {
     if (!this.rService || !this.rService.socket) throw new Error($t("TXT_CODE_ca8072bd"));
   }
 
+  /**
+   * 安全：对外可见的节点标识。
+   *
+   * 报错信息会原样返回到浏览器弹窗，若拼接 config.ip 就等于向
+   * 所有能触发该错误的用户公开节点地址。这里统一改成节点备注名
+   * 或 UUID 短码 —— 足以让运维定位节点，但不泄露任何网络地址。
+   */
+  private nodeLabel(): string {
+    if (!this.rService) return "unknown";
+    return this.rService.config.remarks || this.rService.uuid.slice(0, 8);
+  }
+
   // request to remote daemon
   public async request<T = any>(
     event: string,
@@ -31,9 +43,9 @@ export default class RemoteRequest {
   ): Promise<T> {
     if (!this.rService || !this.rService.socket) throw new Error($t("TXT_CODE_3d94ea16"));
     if (!this.rService.available && !force)
-      throw new Error($t("TXT_CODE_b7d38e78") + ` IP: ${this.rService.config.ip}`);
+      throw new Error($t("TXT_CODE_b7d38e78") + ` Node: ${this.nodeLabel()}`);
     if (!this.rService.socket.connected && !force)
-      throw new Error($t("TXT_CODE_7c650d80") + ` IP: ${this.rService.config.ip}`);
+      throw new Error($t("TXT_CODE_7c650d80") + ` Node: ${this.nodeLabel()}`);
 
     return new Promise((resolve, reject) => {
       let countdownTask: NodeJS.Timeout;
@@ -58,7 +70,7 @@ export default class RemoteRequest {
           this.rService?.socket?.removeListener(event, fn);
           reject(
             new RemoteRequestTimeoutError(
-              [$t("TXT_CODE_bd99b64e"), this.rService?.config.ip].join(" ")
+              [$t("TXT_CODE_bd99b64e"), this.nodeLabel()].join(" ")
             )
           );
         }, timeout);

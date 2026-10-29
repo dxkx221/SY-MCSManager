@@ -1,5 +1,6 @@
 import Koa from "koa";
 import { GlobalVariable } from "mcsmanager-common";
+import { ROLE } from "../entity/user";
 import { $t } from "../i18n";
 import { getUuidByApiKey, ILLEGAL_ACCESS_KEY, isAjax, logout } from "../service/passport_service";
 import userSystem from "../service/user_service";
@@ -109,6 +110,9 @@ export default (parameter: IPermissionCfg) => {
       }
 
       const user = getUuidByApiKey(apiKey);
+      // ONLY_ADMIN 模式：非管理员即便持有合法 API Key 也一律拒绝
+      if (user && enableApiKey === "ONLY_ADMIN" && user.permission < ROLE.ADMIN)
+        return disabledApiKey(ctx);
       const requiredCapability = Number(parameter.level) >= 10 && user?.staffRoleId ? requiredStaffPermission(ctx) : null;
       if (
         user &&

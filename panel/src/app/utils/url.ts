@@ -1,64 +1,89 @@
+import { promises as dns } from "dns";
+import { isIP } from "net";
+
 /**
- * Check if a URL is safe for external requests
- * Prevents SSRF attacks by blocking local/private IP addresses and internal domains
+ * 判断一个解析出来的 IP 是否属于内网/保留地址段。
+ *
+ * 这是 SSRF 防护的核心：仅靠正则拦截字面量 IP 是不安全的，
+ * 攻击者可以用 DNS 重绑定（一个域名先解析到公网，再解析到 127.0.0.1）
+ * 或直接用短域名绕过。必须实际解析 DNS 再判断。
  */
-export function checkSafeUrl(url: string): boolean {
+function isPrivateAddress(address: string, family: number): boolean {
+  if (family === 6) {
+    const normalized = address.toLowerCase();
+    return (
+      normalized === "::" ||
+      normalized === "::1" ||
+      normalized.startsWith("fc") ||
+      normalized.startsWith("fd") ||
+      /^fe[89ab]/.test(normalized) ||
+      normalized.startsWith("::ffff:")
+    );
+  }
+
+  const [first, second] = address.split(".").map(Number);
+  return (
+    first === 0 ||
+    first === 10 ||
+    (first === 100 && second >= 64 && second <= 127) ||
+    first === 127 ||
+    (first === 169 && second === 254) ||
+    (first === 172 && second >= 16 && second <= 31) ||
+    (first === 192 && second === 168)
+  );
+}
+
+/**
+ * 校验一个外部 URL 是否安全（防 SSRF）。
+ *
+ * 注意：本函数是 async 的，因为需要真实解析 DNS。
+ * 调用方必须 `await`，否则永远拿到 Promise 对象（恒为真）。
+ */
+export async function checkSafeUrl(url: string): Promise<boolean> {
   try {
     const urlObj = new URL(url);
     const hostname = urlObj.hostname.toLowerCase();
 
-    // Reject IPv6 addresses (IPv6 addresses are wrapped in brackets by URL object)
-    if (hostname.startsWith("[") && hostname.endsWith("]")) {
+    // 拒绝字面量 IP（含 IPv6 方括号形式）
+    if ((hostname.startsWith("[") && hostname.endsWith("]")) || isIP(hostname) !== 0) {
       return false;
     }
 
-    // Reject IPv4 address format
-    const ipv4Regex = /^(\d{1,3}\.){3}\d{1,3}$/;
-    if (ipv4Regex.test(hostname)) {
+    // 拒绝本地域名
+    if (
+      hostname === "localhost" ||
+      hostname.endsWith(".localhost") ||
+      hostname.endsWith(".local")
+    ) {
       return false;
     }
 
-    // Reject local domains and loopback addresses
-    const localDomains = ["localhost", "127.0.0.1", "0.0.0.0", "::1"];
-
-    if (localDomains.includes(hostname)) {
-      return false;
-    }
-
-    // Reject .local domains
-    if (hostname.endsWith(".local")) {
-      return false;
-    }
-
-    // Reject private IP address ranges (additional check in case IP format bypasses above)
-    if (ipv4Regex.test(hostname)) {
-      const parts = hostname.split(".").map(Number);
-      // 10.0.0.0/8
-      if (parts[0] === 10) return false;
-      // 172.16.0.0/12
-      if (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31) return false;
-      // 192.168.0.0/16
-      if (parts[0] === 192 && parts[1] === 168) return false;
-      // 127.0.0.0/8 (loopback)
-      if (parts[0] === 127) return false;
-      // 169.254.0.0/16 (link-local)
-      if (parts[0] === 169 && parts[1] === 254) return false;
-    }
-
-    // Must contain at least one dot (ensure it's a valid domain, not a single word)
+    // 必须包含至少一个点，排除单个词的主机名
     if (!hostname.includes(".")) {
       return false;
     }
 
-    // Domain must have at least a top-level domain (exclude single dot cases)
+    // 顶级域不能为空
     const parts = hostname.split(".");
     if (parts.length < 2 || parts.some((part) => part.length === 0)) {
       return false;
     }
 
-    // Only allow http and https protocols
-    const allowedProtocols = ["http:", "https:"];
-    if (!allowedProtocols.includes(urlObj.protocol)) {
+    // 只允许 http / https
+    if (urlObj.protocol !== "http:" && urlObj.protocol !== "https:") {
+      return false;
+    }
+
+    // 真实解析 DNS，任一结果落在内网段即拒绝
+    const addresses = await dns.lookup(hostname, {
+      all: true,
+      verbatim: true
+    });
+
+    if (
+      addresses.length === 0 ||
+      addresses.some(({ address, family }) => isPrivateAddress(address, family))
+    ) {
       return false;
     }
 

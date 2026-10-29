@@ -57,6 +57,11 @@ router.put("/setting", permission({ level: ROLE.ADMIN }), async (ctx) => {
     if (config.reverseProxyHeader != null)
       systemConfig.reverseProxyHeader = config.reverseProxyHeader;
     if (config.crossDomain != null) systemConfig.crossDomain = config.crossDomain;
+    // 多前端 SSO 回跳白名单（逗号分隔）。只保留合法主机名/协议，过滤掉换行等注入字符。
+    if (config.allowedSsoOrigins != null)
+      systemConfig.allowedSsoOrigins = String(config.allowedSsoOrigins)
+        .replace(/[\r\n\t]/g, "")
+        .slice(0, 2000);
     if (config.gzip != null) systemConfig.gzip = config.gzip;
     if (config.maxCompress != null) systemConfig.maxCompress = config.maxCompress;
     if (config.maxDownload != null) systemConfig.maxDownload = config.maxDownload;
@@ -75,7 +80,11 @@ router.put("/setting", permission({ level: ROLE.ADMIN }), async (ctx) => {
     if (config.allowChangeCmd != null) systemConfig.allowChangeCmd = Boolean(config.allowChangeCmd);
     if (config.registerCode != null) systemConfig.registerCode = String(config.registerCode);
     if (config.panelId != null) systemConfig.panelId = String(config.panelId);
-    if (config.enableApiKey != null) systemConfig.enableApiKey = Boolean(config.enableApiKey);
+    // enableApiKey 支持三种取值：false / true / "ONLY_ADMIN"。
+    // 注意不能用 Boolean() 强转，否则 "ONLY_ADMIN" 会被压成 true，管理员策略失效。
+    if (config.enableApiKey != null)
+      systemConfig.enableApiKey =
+        config.enableApiKey === "ONLY_ADMIN" ? "ONLY_ADMIN" : Boolean(config.enableApiKey);
 
     // SMTP email config
     if (config.smtpEnabled != null) systemConfig.smtpEnabled = Boolean(config.smtpEnabled);

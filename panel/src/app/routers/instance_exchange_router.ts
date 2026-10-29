@@ -57,6 +57,53 @@ router.post(
   }
 );
 
+/**
+ * 安全：校验 SSO 回跳地址。
+ *
+ * 旧实现直接把 query 里的 origin 解码后拼进 ctx.redirect()，且 loginSuccess()
+ * 在跳转之前就执行了 —— 攻击者构造一条 /api/instance_exchange/sso?origin=https://evil.com
+ * 的链接发给受害者，受害者点开后会带着"已在 evil.com"，同时面板已为受害者建立登录态，
+ * 形成开放重定向 + 会话固定组合。
+ *
+ * 修复：origin 只允许
+ *   1) 与本次请求同源（用户是从哪个前端域名进来的，就回哪个）；
+ *   2) 或命中 systemConfig.allowedSsoOrigins 里显式配置的域名（多前端场景）。
+ * 其余一律回落到请求同源，绝不跳转到外部站点。
+ */
+function resolveSafeOrigin(ctx: Koa.ParameterizedContext): string {
+  const raw = decodeURIComponent(String(ctx.request.query.origin ?? "")).trim();
+  const selfOrigin = `${ctx.protocol}://${ctx.host}`;
+
+  if (!raw) return selfOrigin;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    return selfOrigin;
+  }
+
+  // 只允许 http / https
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return selfOrigin;
+  // 禁止带账号信息的 URL（http://user@evil.com 这类混淆写法）
+  if (parsed.username || parsed.password) return selfOrigin;
+
+  const targetHost = parsed.host.toLowerCase();
+  if (targetHost === ctx.host.toLowerCase()) return parsed.origin;
+
+  const allowList = String(systemConfig?.allowedSsoOrigins ?? "")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+
+  if (allowList.includes(targetHost) || allowList.includes(parsed.origin.toLowerCase())) {
+    return parsed.origin;
+  }
+
+  logger.warn(`[SSO] 拒绝不受信任的回跳源: ${raw}（已回落到 ${selfOrigin}）`);
+  return selfOrigin;
+}
+
 router.get(
   "/sso",
   permission({ token: false, level: null }),
@@ -66,13 +113,12 @@ router.get(
   async (ctx: Koa.ParameterizedContext) => {
     const userName = parseUserName(String(ctx.request.query.username));
     const token = String(ctx.request.query.token);
-    const redirect = `${decodeURIComponent(
-      String(ctx.request.query.origin)
-    )}/#/instances/terminal?daemonId=${ctx.request.query.daemonId}&instanceId=${
-      ctx.request.query.instanceId
-    }&from=sso`;
+    // 先校验 token，再决定是否建立会话；回跳地址走白名单校验
     if (UserSSOService.verifySSOToken(userName, token)) {
-      logger.warn("SSO login: username: %s, token: %s, redirect: %s", userName, token, redirect);
+      const redirect = `${resolveSafeOrigin(ctx)}/#/instances/terminal?daemonId=${encodeURIComponent(
+        String(ctx.request.query.daemonId)
+      )}&instanceId=${encodeURIComponent(String(ctx.request.query.instanceId))}&from=sso`;
+      logger.warn("SSO login: username: %s, redirect: %s", userName, redirect);
       loginSuccess(ctx, userName);
       return ctx.redirect(redirect);
     } else {

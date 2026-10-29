@@ -127,7 +127,9 @@ const columns = computed(() => {
       minWidth: 200,
       condition: () => !isPhone.value,
       customRender: (row) => {
-        return row.record.hostIp + ` (${row.record.remarks})`;
+        // 安全：后端不再下发节点地址（hostIp 恒为空），只显示节点备注名
+        const nodeName = row.record.remarks || "-";
+        return nodeName;
       }
     },
     {

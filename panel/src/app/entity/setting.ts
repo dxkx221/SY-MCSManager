@@ -19,6 +19,11 @@ export default class SystemConfig {
   // Whether to allow cross-domain requests
   crossDomain: boolean = false;
 
+  // 多前端场景下，允许 SSO 回跳的域名白名单（逗号分隔，可含协议）。
+  // 留空时只允许与当前请求同源的地址，防止开放重定向。
+  // 示例：fe1.mcszy.cn,fe2.mcszy.cn
+  allowedSsoOrigins: string = "";
+
   // Whether to use Gzip compression for HTTP return information
   gzip: boolean = false;
 
@@ -62,7 +67,8 @@ export default class SystemConfig {
   // This option determines whether the entire panel can use an API key.
   // If set to fail, even if the user has already generated an API key,
   // they will no longer be able to use it.
-  enableApiKey = false;
+  // "ONLY_ADMIN" 表示只有管理员账号可以用 API Key，普通用户即便生成了也被拒绝。
+  enableApiKey: boolean | "ONLY_ADMIN" = false;
 
   // -----
   // After it is enabled, you can connect to the redeem.mcsmanager.com platform

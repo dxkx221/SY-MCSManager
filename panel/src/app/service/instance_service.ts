@@ -135,7 +135,11 @@ export async function getInstancesByUuid(
         if (!instancesInfo || instancesInfo.length === 0) continue;
         instancesInfo = instancesInfo[0];
         resInstances.push({
-          hostIp: `${remoteService.config.ip}:${remoteService.config.port}`,
+          // 安全：不再向浏览器下发节点真实地址（ip:port）。
+          // 这个字段会随 /api/auth 返回给任意登录用户，等于把全部节点拓扑公开。
+          // 需要节点地址的管理员请走 /api/service/remote_services（admin 权限）。
+          // 前端显示改用 remarks（节点备注名）。
+          hostIp: "",
           remarks: remoteService.config.remarks,
           instanceUuid: instancesInfo.instanceUuid,
           daemonId: remoteService.uuid,
