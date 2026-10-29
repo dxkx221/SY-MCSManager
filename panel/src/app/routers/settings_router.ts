@@ -24,6 +24,60 @@ import { checkBusinessMode } from "../version";
 
 const router = new Router({ prefix: "/overview" });
 
+/**
+ * 校验并规范化「会话 Cookie 域」。
+ *
+ * 多前端场景下这个值会被设成所有前端共享的父域（例如 .example.com）。
+ * 如果允许随便填，管理员就能把带签名的会话 Cookie 写到 sso.example.com、
+ * 别人托管的 other.example.com 等站点，等于把登录态送给别人，所以：
+ *   1. 必须是当前访问主机的父域（或它本身）；
+ *   2. 必须至少有二级域，不接受 .cn 这类公共后缀；
+ *   3. 不接受 IP 与非法字符。
+ *
+ * `undefined` / `null` 表示「本次不改这个配置」，返回 undefined；
+ * 空字符串表示清空（恢复成只在当前域名生效）。
+ */
+function resolveSessionCookieDomain(
+  value: unknown,
+  hostnames: Array<string | undefined>
+): string | undefined {
+  if (value == null) return undefined;
+  const raw = String(value)
+    .trim()
+    .toLowerCase()
+    .replace(/^[a-z]+:\/\//i, "")
+    .replace(/[/?#].*$/, "")
+    .replace(/:\d+$/, "")
+    .slice(0, 200);
+  if (!raw) return "";
+  const domain = raw.startsWith(".") ? raw : `.${raw}`;
+  const bare = domain.slice(1);
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(bare))
+    throw new Error("当前用 IP 访问面板，不支持配置会话 Cookie 域；请先把域名解析到面板再来设置");
+  if (!/^\.[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(domain))
+    throw new Error("会话 Cookie 域格式不正确，应形如 .example.com");
+  const candidates = Array.from(
+    new Set(
+      hostnames
+        .map((h) =>
+          String(h || "")
+            .split(",")[0]
+            .trim()
+            .toLowerCase()
+            .replace(/:\d+$/, "")
+        )
+        .filter(Boolean)
+    )
+  );
+  const matched = candidates.some((host) => host === bare || host.endsWith(domain));
+  if (!matched)
+    throw new Error(
+      `会话 Cookie 域 ${domain} 不是当前访问域名 ${candidates.join(" / ") || "(未知)"} 的父域，已拒绝保存。` +
+        `例如当前是 panel.example.com，应填 .example.com`
+    );
+  return domain;
+}
+
 // [Top-level Permission]
 // Get panel configuration items
 router.get("/setting", permission({ level: ROLE.ADMIN }), async (ctx) => {
@@ -50,6 +104,14 @@ router.put("/terminal-marquee", permission({ level: ROLE.ADMIN }), async (ctx) =
 router.put("/setting", permission({ level: ROLE.ADMIN }), async (ctx) => {
   const config = ctx.request.body as Partial<SystemConfig>;
   if (config && systemConfig) {
+    // 会话 Cookie 域必须先校验再改动任何配置：校验不过就整体拒绝，不留半改状态。
+    // 它必须是「当前访问主机」的父域，否则会话 Cookie 会泄给同一父域下不相关的站点。
+    // 反向代理常把 Host 改写成内网地址（宝塔默认就写 127.0.0.1 或服务器 IP），
+    // 所以优先用代理透传的真实域名 X-Forwarded-Host，回落到 Host。
+    const validatedCookieDomain = resolveSessionCookieDomain(config.sessionCookieDomain, [
+      ctx.get("X-Forwarded-Host"),
+      ctx.hostname
+    ]);
     if (config.httpIp != null) systemConfig.httpIp = config.httpIp;
     if (config.httpPort != null) systemConfig.httpPort = config.httpPort;
     if (config.prefix != null) systemConfig.prefix = config.prefix;
@@ -62,13 +124,10 @@ router.put("/setting", permission({ level: ROLE.ADMIN }), async (ctx) => {
       systemConfig.allowedSsoOrigins = String(config.allowedSsoOrigins)
         .replace(/[\r\n\t]/g, "")
         .slice(0, 2000);
-    // 多前端共享会话的 Cookie 域（例：.mcszy.cn）。只保留主机名形式，剔除协议与路径。
-    if (config.sessionCookieDomain != null)
-      systemConfig.sessionCookieDomain = String(config.sessionCookieDomain)
-        .trim()
-        .replace(/^[a-z]+:\/\//i, "")
-        .replace(/[/?#].*$/, "")
-        .slice(0, 200);
+    // 多前端共享会话的 Cookie 域（例：.example.com）。
+    // 校验在函数开头完成，这里只落盘。
+    if (config.sessionCookieDomain != null && validatedCookieDomain !== undefined)
+      systemConfig.sessionCookieDomain = validatedCookieDomain;
     // 同一账号是否只允许一处在线（登录一处，其它前端/设备会话立即失效）
     if (config.singleSessionEnabled != null)
       systemConfig.singleSessionEnabled = Boolean(config.singleSessionEnabled);

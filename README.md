@@ -20,7 +20,7 @@ Based on MCSManager v10, tailored for game server hosting, instance delivery and
 
 SY MCSManager is an enhanced edition of [MCSManager](https://github.com/MCSManager/MCSManager).
 
-This public repository contains the community edition only. It includes the Panel, Daemon, frontend UI, redeem-code workflows, plan templates, announcements, collaboration, tickets, social chat and mobile-friendly UI improvements.
+This public repository contains the community edition only. It includes the Panel, Daemon, frontend UI, redeem-code workflows, plan templates, announcements, instance collaboration, multi-frontend entries and mobile-friendly UI improvements.
 
 Private extension services, production credentials, runtime data and deployment backups are not part of this branch.
 
@@ -30,8 +30,8 @@ Private extension services, production credentials, runtime data and deployment 
 - Docker-based instance delivery, terminal, file manager, scheduled tasks and image management.
 - Email registration, SMTP configuration and password reset.
 - Redeem codes, redeem batches, plan templates and instance delivery settings.
-- Announcements, global search, staff roles, collaboration and ticket review.
-- Social chat with moderation, reporting and retention controls.
+- Announcements, global search and instance collaboration (full access / viewer / custom permissions).
+- Multi-frontend entries: several domains share one dataset, one login state, single-session enforcement and per-domain rate limiting.
 - Brand settings for title, logo, favicon, background and watermark.
 - Light-only polished UI with responsive desktop and mobile navigation.
 
@@ -92,6 +92,22 @@ release/community/symcsmanager-community-<version>.tar.gz
 release/community/symcsmanager-community-<version>.tar.gz.sha256
 ```
 
+## Multi-Frontend Deployment (optional)
+
+Several domains can point at the same Panel. There is still exactly one dataset, one backend and one login state:
+
+```bash
+# 1) Generate the nginx config (any number of domains, per-domain rate limits, static files served by nginx)
+./deploy/gen-multifront.sh --http-only panel.example.com panel2.example.com
+
+# 2) Copy the frontend build to each domain root
+./deploy/deploy-frontend.sh panel.example.com panel2.example.com
+
+# 3) Panel -> Settings -> session cookie domain: .example.com -> restart mcsm-web
+```
+
+A single-domain install needs no configuration at all. Architecture, tuning parameters, verification steps and pitfalls are documented in [deploy/多前端部署说明.md](./deploy/多前端部署说明.md) (Chinese).
+
 ## Docker Deployment
 
 Use the included community compose file:
@@ -120,7 +136,6 @@ symcsmanager/
 - Do not commit `panel/data`, `daemon/data`, logs, uploads, databases, backups, `.env` files or release archives.
 - Review generated source maps before publishing. Release mode disables source maps by default.
 - Use placeholder values in documentation and examples.
-- Optional ticket AI moderation is disabled unless `TICKET_AI_API_KEY`, `TICKET_AI_API_URL` and `TICKET_AI_MODEL` are configured.
 - Optional Tool image workspace isolation uses `REDEEM_TOOL_IMAGE_REPOSITORY` when configured.
 - Back up production data before upgrading an existing deployment.
 

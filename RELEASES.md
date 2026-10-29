@@ -5,7 +5,7 @@ This repository publishes the open-source community edition.
 ## Community Edition
 
 - Intended for the default branch.
-- Includes MCSManager, collaboration, tickets, staff roles, redeem codes and UI themes.
+- Includes MCSManager, instance collaboration, multi-frontend entries, redeem codes and UI themes.
 - Build with `npm run release` or `npm run release:community`.
 - Docker Compose file: `compose.community.yml`.
 
