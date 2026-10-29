@@ -50,9 +50,7 @@ import UserInstanceList from "@/widgets/UserInstanceList.vue";
 import UserList from "@/widgets/UserList.vue";
 import UserStatusBlock from "@/widgets/UserStatusBlock.vue";
 import AnnouncementCenter from "@/widgets/announcementcenter.vue";
-import CollaborationAdminCard from "@/widgets/CollaborationAdminCard.vue";
 import InstanceCollaborationCard from "@/widgets/InstanceCollaborationCard.vue";
-import SocialCard from "@/widgets/SocialCard.vue";
 
 import { NEW_CARD_TYPE } from "../types/index";
 import { LayoutCardHeight } from "./originLayoutConfig";
@@ -109,9 +107,7 @@ export const LAYOUT_CARD_TYPES: { [key: string]: any } = {
   Market,
   MarketEditor,
   AnnouncementCenter,
-  CollaborationAdminCard,
-  InstanceCollaborationCard,
-  SocialCard
+  InstanceCollaborationCard
 };
 
 export interface NewCardItem extends LayoutCard {

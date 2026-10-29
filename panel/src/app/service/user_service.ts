@@ -47,8 +47,6 @@ class UserSubsystem {
     passWordType: number;
     permission: number;
     registerTime?: string;
-    staffRoleId?: string;
-    staffPermissions?: string[];
     accountExpiresAt?: number;
   }): Promise<User> {
     const instance = new User();
@@ -58,8 +56,6 @@ class UserSubsystem {
     instance.passWordType = config.passWordType;
     instance.permission = config.permission;
     instance.registerTime = config.registerTime || new Date().toLocaleString();
-    instance.staffRoleId = config.staffRoleId || "";
-    instance.staffPermissions = config.staffPermissions || [];
     instance.accountExpiresAt = config.accountExpiresAt || 0;
     this.objects.set(instance.uuid, instance);
     await Storage.getStorage().store("User", instance.uuid, instance);
@@ -87,8 +83,6 @@ class UserSubsystem {
         new Set(config.readAnnouncementIds.filter((id: unknown) => typeof id === "string"))
       );
     }
-    if (config.staffRoleId != null) instance.staffRoleId = String(config.staffRoleId);
-    if (config.staffPermissions != null) instance.staffPermissions = Array.isArray(config.staffPermissions) ? config.staffPermissions.map(String) : [];
     if (config.loginIpWhitelist != null) instance.loginIpWhitelist = Array.isArray(config.loginIpWhitelist) ? config.loginIpWhitelist.map(String).slice(0, 50) : [];
     if (config.accountExpiresAt != null) instance.accountExpiresAt = Math.max(0, Number(config.accountExpiresAt) || 0);
     if (config.force2FA != null) instance.force2FA = Boolean(config.force2FA);

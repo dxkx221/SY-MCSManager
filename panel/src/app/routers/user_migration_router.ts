@@ -84,8 +84,6 @@ router.get("/export", permission({ level: ROLE.ADMIN }), async (ctx: Koa.Paramet
       passWordType: user.passWordType,
       permission: user.permission,
       registerTime: user.registerTime,
-      staffRoleId: user.staffRoleId,
-      staffPermissions: user.staffPermissions,
       accountExpiresAt: user.accountExpiresAt,
       instances
     });
@@ -149,8 +147,6 @@ router.post("/import", permission({ level: ROLE.ADMIN }), async (ctx: Koa.Parame
       passWordType: Number(source.passWordType),
       permission: Number(source.permission),
       registerTime: typeof source.registerTime === "string" ? source.registerTime : undefined,
-      staffRoleId: typeof source.staffRoleId === "string" ? source.staffRoleId : "",
-      staffPermissions: Array.isArray(source.staffPermissions) ? source.staffPermissions.filter((value: unknown) => typeof value === "string") : [],
       accountExpiresAt: Number(source.accountExpiresAt) || 0
     });
     result.imported++;

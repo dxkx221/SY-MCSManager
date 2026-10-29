@@ -192,8 +192,6 @@ export async function getInstancesByUuid(
     apiKey: user.apiKey,
     isInit: user.isInit,
     open2FA: user.open2FA,
-    staffRoleId: user.staffRoleId,
-    staffPermissions: collaborationService.getEffectiveStaffPermissions(user),
     secret: user.secret,
     token: ""
   };

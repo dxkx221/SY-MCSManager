@@ -606,20 +606,6 @@ function getDefaultFrontendLayoutConfig(): IPageLayoutConfig[] {
     },
     ...getEditionLayoutPages(),
     {
-      page: "/social",
-      items: [
-        {
-          id: getRandomId(),
-          meta: {},
-          type: "SocialCard",
-          title: t("SOCIAL_TITLE"),
-          width: 12,
-          height: LayoutCardHeight.AUTO,
-          disableDelete: true
-        }
-      ]
-    },
-    {
       page: "/collaboration",
       items: [
         {
@@ -640,20 +626,6 @@ function getDefaultFrontendLayoutConfig(): IPageLayoutConfig[] {
     {
       page: "/collaboration/inbox",
       items: [{ id: getRandomId(), meta: {}, type: "InstanceCollaborationCard", title: "邀请与通知", width: 12, height: LayoutCardHeight.AUTO, disableDelete: true }]
-    },
-    {
-      page: "/collaboration-admin",
-      items: [
-        {
-          id: getRandomId(),
-          meta: {},
-          type: "CollaborationAdminCard",
-          title: t("COLLAB_ORGANIZATION_TITLE"),
-          width: 12,
-          height: LayoutCardHeight.AUTO,
-          disableDelete: true
-        }
-      ]
     },
     {
       page: "/customer",

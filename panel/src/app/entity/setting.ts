@@ -115,10 +115,6 @@ export default class SystemConfig {
   // Terminal top marquee / notice text
   terminalMarqueeText = "";
 
-  // Social moderation. Keep the list explicit and configurable by the panel owner.
-  socialSensitiveWords: string[] = ["赌博", "诈骗", "博彩", "毒品", "裸聊"];
-  socialModerationEnabled = true;
-
   // Brand / basic info
   brandName = "神之翼工作室";
   brandOwner = "神之翼工作室";

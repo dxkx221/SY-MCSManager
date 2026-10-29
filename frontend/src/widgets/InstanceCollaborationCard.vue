@@ -15,7 +15,8 @@ import {
   updateInstanceMember,
   type CollaborationInviteItem,
   type InstanceMemberItem,
-  type NotificationItem
+  type NotificationItem,
+  type RolePresetItem
 } from "@/services/apis/collaboration";
 import { useAppStateStore } from "@/stores/useAppStateStore";
 import { reportErrorMsg } from "@/tools/validator";
@@ -38,12 +39,45 @@ const sharedMembers = ref<InstanceMemberItem[]>([]);
 const invites = ref<CollaborationInviteItem[]>([]);
 const notifications = ref<NotificationItem[]>([]);
 const rolePermissions = ref<Record<string, string[]>>({});
+const permissionCatalog = ref<string[]>([]);
+const rolePresets = ref<RolePresetItem[]>([]);
 const showInvite = ref(false);
-const inviteForm = ref({ userName: "", instanceKey: "", role: "viewer", expiresAt: undefined as Dayjs | undefined });
+const inviteForm = ref({ userName: "", instanceKey: "", role: "viewer", permissions: [] as string[], expiresAt: undefined as Dayjs | undefined });
 const checkingUser = ref(false);
 const matchedUser = ref<{ uuid: string; userName: string }>();
 
-const roleLabels: Record<string, string> = { manager: "COLLAB_ROLE_MANAGER", operator: "COLLAB_ROLE_OPERATOR", developer: "COLLAB_ROLE_DEVELOPER", viewer: "COLLAB_ROLE_VIEWER", support: "COLLAB_ROLE_SUPPORT" };
+/** 权限项的中文名，用于自定义权限时的勾选面板。 */
+const permissionLabels: Record<string, string> = {
+  "instance.view": "查看实例",
+  "instance.start": "启动实例",
+  "instance.stop": "停止实例",
+  "instance.restart": "重启实例",
+  "instance.kill": "强制结束进程",
+  "instance.command": "发送终端命令",
+  "instance.files.view": "浏览与下载文件",
+  "instance.files.edit": "上传 / 编辑 / 删除文件",
+  "instance.config": "修改实例配置",
+  "instance.mods": "管理模组与整合包",
+  "instance.schedule": "管理计划任务",
+  "instance.backup": "创建与恢复备份",
+  "instance.members": "管理协作成员"
+};
+
+const permissionLabel = (permission: string) => permissionLabels[permission] || permission;
+const allPermissions = computed(() => (permissionCatalog.value.length ? permissionCatalog.value : Object.keys(permissionLabels)));
+
+function roleLabel(role: string) {
+  const preset = rolePresets.value.find((item) => item.id === role);
+  if (preset) return preset.label;
+  return role in rolePermissions.value ? role : `${role}（自定义）`;
+}
+
+const roleOptions = computed(() =>
+  (rolePresets.value.length ? rolePresets.value : [{ id: "full", label: "全部权限" }, { id: "viewer", label: "观察者" }, { id: "custom", label: "自定义" }]).map((item) => ({
+    value: item.id,
+    label: item.label
+  }))
+);
 const selectedInstance = computed(() => instances.value.find((item) => `${item.daemonId}:${item.instanceUuid}` === inviteForm.value.instanceKey));
 const ownedInstances = computed(() => instances.value.filter((item) => !item.collaborationOwnerUuid));
 const receivedInvites = computed(() => invites.value.filter((item) => item.targetUuid === state.userInfo?.uuid));
@@ -71,6 +105,8 @@ async function loadAll() {
     invites.value = inviteList.value || [];
     notifications.value = noticeList.value || [];
     rolePermissions.value = catalog.value?.instanceRoles || {};
+    permissionCatalog.value = catalog.value?.instancePermissions || [];
+    rolePresets.value = catalog.value?.rolePresets || [];
   } catch (error: any) { reportErrorMsg(error); }
   finally { loading.value = false; }
 }
@@ -83,13 +119,16 @@ async function sendInvite() {
     if (!valid) return;
   }
   try {
+    const role = inviteForm.value.role;
+    const permissions = role === "custom" ? inviteForm.value.permissions : rolePermissions.value[role] || [];
+    if (role === "custom" && !permissions.length) return message.warning("自定义权限至少选择一项");
     await createCollaborationInvite().execute({ data: {
       userName: inviteForm.value.userName.trim(), daemonId: instance.daemonId, instanceUuid: instance.instanceUuid,
-      role: inviteForm.value.role, permissions: rolePermissions.value[inviteForm.value.role] || [], expiresAt: inviteForm.value.expiresAt?.valueOf() || 0
+      role, permissions, expiresAt: inviteForm.value.expiresAt?.valueOf() || 0
     } });
     message.success(t("COLLAB_INVITE_SENT"));
     showInvite.value = false;
-    inviteForm.value = { userName: "", instanceKey: "", role: "viewer", expiresAt: undefined };
+    inviteForm.value = { userName: "", instanceKey: "", role: "viewer", permissions: [], expiresAt: undefined };
     matchedUser.value = undefined;
     await loadAll();
   } catch (error: any) { reportErrorMsg(error); }
@@ -138,8 +177,57 @@ async function handleInvite(item: CollaborationInviteItem, accept: boolean) {
 }
 
 async function changeMember(item: InstanceMemberItem, role: string) {
+  if (role === "custom") return openPermissionEditor(item);
   try { await updateInstanceMember(item.id)().execute({ data: { role, permissions: rolePermissions.value[role] || [] } }); await loadAll(); }
   catch (error: any) { reportErrorMsg(error); }
+}
+
+/** 自定义权限面板：勾选这个成员在当前实例上被允许执行的动作。 */
+function openPermissionEditor(item: InstanceMemberItem) {
+  const selected = ref<string[]>(item.permissions.filter((permission) => permission !== "*"));
+  Modal.confirm({
+    title: `${item.memberName || item.memberUuid} · 自定义权限`,
+    width: 520,
+    okText: "保存",
+    cancelText: "取消",
+    content: () =>
+      h(
+        "div",
+        { style: "display:flex;flex-wrap:wrap;gap:8px 16px;max-height:320px;overflow:auto;padding:4px 0" },
+        allPermissions.value.map((permission) =>
+          h(
+            "label",
+            { key: permission, style: "display:flex;align-items:center;gap:6px;width:45%;cursor:pointer;font-size:13px" },
+            [
+              h("input", {
+                type: "checkbox",
+                checked: selected.value.includes(permission),
+                onChange: (event: any) => {
+                  const on = Boolean(event.target.checked);
+                  selected.value = on
+                    ? Array.from(new Set([...selected.value, permission]))
+                    : selected.value.filter((value) => value !== permission);
+                }
+              }),
+              h("span", null, permissionLabel(permission))
+            ]
+          )
+        )
+      ),
+    async onOk() {
+      if (!selected.value.length) {
+        message.warning("自定义权限至少选择一项");
+        return Promise.reject(new Error("至少选择一项权限"));
+      }
+      try {
+        await updateInstanceMember(item.id)().execute({ data: { role: "custom", permissions: [...selected.value] } });
+        await loadAll();
+      } catch (error: any) {
+        reportErrorMsg(error);
+        return Promise.reject(error);
+      }
+    }
+  });
 }
 
 async function toggleMember(item: InstanceMemberItem, active: boolean | string | number) {
@@ -188,8 +276,8 @@ onMounted(loadAll);
             <div class="section-title"><h3>{{ t("COLLAB_PEOPLE_WITH_ACCESS") }}</h3><p>{{ t("COLLAB_PEOPLE_WITH_ACCESS_DESC") }}</p></div>
             <div class="member-grid">
               <article v-for="item in ownedMembers" :key="item.id" class="surface member-card">
-                <div class="member-head"><div class="avatar">{{ item.memberUuid.slice(0, 2).toUpperCase() }}</div><div><strong>{{ item.memberName || item.memberUuid }}</strong><span>{{ item.instanceName || item.instanceUuid }}</span></div><a-switch :checked="item.active" @change="(value: boolean | string | number) => toggleMember(item, value)" /></div>
-                <div class="member-controls"><a-select :value="item.role" :options="Object.keys(rolePermissions).filter(role => role !== 'owner').map(role => ({ value: role, label: t(roleLabels[role] || role) }))" @change="(role) => role && changeMember(item, String(role))"/><a-button danger type="text" :icon="h(DeleteOutlined)" @click="removeMember(item)">{{ t("COLLAB_REMOVE") }}</a-button></div>
+                <div class="member-head"><div class="avatar">{{ item.memberUuid.slice(0, 2).toUpperCase() }}</div><div><strong>{{ item.memberName || item.memberUuid }}</strong><span>{{ item.instanceName || item.instanceUuid }} · {{ roleLabel(item.role) }}</span></div><a-switch :checked="item.active" @change="(value: boolean | string | number) => toggleMember(item, value)" /></div>
+                <div class="member-controls"><a-select :value="item.role" :options="roleOptions" @change="(role) => role && changeMember(item, String(role))"/><a-button type="text" @click="openPermissionEditor(item)">权限</a-button><a-button danger type="text" :icon="h(DeleteOutlined)" @click="removeMember(item)">{{ t("COLLAB_REMOVE") }}</a-button></div>
                 <time v-if="item.expiresAt">{{ t("COLLAB_EXPIRES_AT", { time: new Date(item.expiresAt).toLocaleString() }) }}</time>
               </article>
               <a-empty v-if="!ownedMembers.length" :description="t('COLLAB_NO_MEMBERS')" />
@@ -212,7 +300,7 @@ onMounted(loadAll);
       </section>
 
       <a-modal v-model:open="showInvite" :title="t('COLLAB_INVITE_MEMBER')" :ok-text="t('COLLAB_SEND_INVITE')" @ok="sendInvite">
-        <a-form layout="vertical"><a-alert class="invite-help" type="info" show-icon :message="t('COLLAB_INVITE_FORM_HINT')"/><a-form-item :label="t('COLLAB_INSTANCE')" required><a-select v-model:value="inviteForm.instanceKey" :placeholder="t('COLLAB_SELECT_INSTANCE')" :options="ownedInstances.map(item => ({ value: `${item.daemonId}:${item.instanceUuid}`, label: item.nickname || item.instanceUuid }))" /></a-form-item><a-form-item :label="t('COLLAB_USERNAME')" required><a-input-search v-model:value="inviteForm.userName" :loading="checkingUser" :placeholder="t('COLLAB_USERNAME_EXACT_HINT')" :enter-button="t('COLLAB_VERIFY_USER')" @input="clearMatchedUser" @search="verifyInviteUser" /></a-form-item><a-alert v-if="matchedUser" class="matched-user" type="success" show-icon :icon="h(CheckCircleOutlined)" :message="t('COLLAB_USER_MATCHED', { name: matchedUser.userName })"/><a-form-item :label="t('COLLAB_ROLE')"><a-select v-model:value="inviteForm.role" :options="Object.keys(rolePermissions).filter(role => role !== 'owner').map(role => ({ value: role, label: t(roleLabels[role] || role) }))" /></a-form-item><a-form-item :label="t('COLLAB_ACCESS_EXPIRY')"><a-date-picker v-model:value="inviteForm.expiresAt" show-time class="full" :disabled-date="(date: Dayjs) => date.isBefore(dayjs(), 'day')" /></a-form-item><a-alert type="info" show-icon :message="t('COLLAB_PERMISSION_COUNT', { count: rolePermissions[inviteForm.role]?.length || 0 })" /></a-form>
+        <a-form layout="vertical"><a-alert class="invite-help" type="info" show-icon :message="t('COLLAB_INVITE_FORM_HINT')"/><a-form-item :label="t('COLLAB_INSTANCE')" required><a-select v-model:value="inviteForm.instanceKey" :placeholder="t('COLLAB_SELECT_INSTANCE')" :options="ownedInstances.map(item => ({ value: `${item.daemonId}:${item.instanceUuid}`, label: item.nickname || item.instanceUuid }))" /></a-form-item><a-form-item :label="t('COLLAB_USERNAME')" required><a-input-search v-model:value="inviteForm.userName" :loading="checkingUser" :placeholder="t('COLLAB_USERNAME_EXACT_HINT')" :enter-button="t('COLLAB_VERIFY_USER')" @input="clearMatchedUser" @search="verifyInviteUser" /></a-form-item><a-alert v-if="matchedUser" class="matched-user" type="success" show-icon :icon="h(CheckCircleOutlined)" :message="t('COLLAB_USER_MATCHED', { name: matchedUser.userName })"/><a-form-item :label="t('COLLAB_ROLE')"><a-select v-model:value="inviteForm.role" :options="roleOptions" /></a-form-item><a-form-item :label="t('COLLAB_ACCESS_EXPIRY')"><a-date-picker v-model:value="inviteForm.expiresAt" show-time class="full" :disabled-date="(date: Dayjs) => date.isBefore(dayjs(), 'day')" /></a-form-item><a-form-item v-if="inviteForm.role === 'custom'" label="自定义权限"><a-checkbox-group v-model:value="inviteForm.permissions" :options="allPermissions.map(permission => ({ value: permission, label: permissionLabel(permission) }))" /></a-form-item><a-alert v-else type="info" show-icon :message="`该角色包含 ${rolePermissions[inviteForm.role]?.length || 0} 项权限`" /></a-form>
       </a-modal>
     </template>
   </CardPanel>

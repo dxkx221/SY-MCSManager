@@ -102,11 +102,6 @@ export function useHeaderMenus() {
         if (metaInfo.condition && !metaInfo.condition()) {
           return false;
         }
-        if (
-          appState.userInfo?.staffRoleId &&
-          metaInfo.staffPermission &&
-          !appState.userInfo.staffPermissions?.includes(metaInfo.staffPermission)
-        ) return false;
         if (containerState.isDesignMode) {
           return metaInfo.onlyDisplayEditMode || metaInfo.mainMenu;
         }

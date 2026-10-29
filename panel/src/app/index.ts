@@ -28,7 +28,6 @@ import ssoRouter from "./routers/sso_router";
 import userRouter from "./routers/user_overview_router";
 import announcementRouter from "./routers/announcement_router";
 import collaborationRouter from "./routers/collaboration_router";
-import socialRouter from "./routers/social_router";
 import userMigrationRouter from "./routers/user_migration_router";
 
 export function mountRouters(app: Koa<Koa.DefaultState, Koa.DefaultContext>) {
@@ -53,7 +52,6 @@ export function mountRouters(app: Koa<Koa.DefaultState, Koa.DefaultContext>) {
   apiRouter.use(modManagerRouter.routes()).use(modManagerRouter.allowedMethods());
   apiRouter.use(announcementRouter.routes()).use(announcementRouter.allowedMethods());
   apiRouter.use(collaborationRouter.routes()).use(collaborationRouter.allowedMethods());
-  apiRouter.use(socialRouter.routes()).use(socialRouter.allowedMethods());
 
   app.use(apiRouter.routes()).use(apiRouter.allowedMethods());
 }

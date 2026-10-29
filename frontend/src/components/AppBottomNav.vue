@@ -43,10 +43,6 @@ const routePathIcons: Record<string, Component> = {
   "/collaboration": TeamOutlined,
   "/collaboration/shared": ShareAltOutlined,
   "/collaboration/inbox": BellOutlined,
-  "/social": MessageOutlined,
-  "/tickets": InboxOutlined,
-  "/tickets/review": AuditOutlined,
-  "/collaboration-admin": SafetyCertificateOutlined,
   "/_open_page": LinkOutlined
 };
 

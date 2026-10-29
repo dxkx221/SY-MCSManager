@@ -1,37 +1,12 @@
 import { v4 } from "uuid";
 import Storage from "../common/storage/sys_storage";
-import {
-  CollaborationApproval,
-  CollaborationAudit,
-  CollaborationInvite,
-  CollaborationNotification,
-  InstanceMember,
-  StaffRole,
-  SupportTicket
-} from "../entity/collaboration";
-import { User } from "../entity/user";
+import { CollaborationInvite, CollaborationNotification, InstanceMember } from "../entity/collaboration";
 
-export const STAFF_PERMISSION_CATALOG = [
-  "dashboard.view",
-  "users.view",
-  "users.manage",
-  "instances.view",
-  "instances.operate",
-  "instances.files",
-  "instances.configure",
-  "instances.members",
-  "nodes.view",
-  "nodes.manage",
-  "redeem.view",
-  "redeem.manage",
-  "plans.manage",
-  "tickets.manage", "tickets.review",
-  "social.moderate",
-  "approvals.review",
-  "audit.view",
-  "settings.manage"
-] as const;
-
+/**
+ * 实例协作权限目录。
+ * 覆盖成员在单个实例上能做的全部动作：查看、启停、终端命令、
+ * 文件浏览 / 上传 / 编辑、配置与模组、计划任务、备份、成员管理。
+ */
 export const INSTANCE_PERMISSION_CATALOG = [
   "instance.view",
   "instance.start",
@@ -48,44 +23,30 @@ export const INSTANCE_PERMISSION_CATALOG = [
   "instance.members"
 ] as const;
 
+/**
+ * 只保留两个内置预设：
+ * - full   全部权限（含上传文件、终端命令、配置、备份、成员管理）
+ * - viewer 观察者（只能看，不能操作）
+ * 其它角色标识一律按“自定义”处理，权限完全由成员自身的 permissions 决定。
+ */
 export const INSTANCE_ROLE_PERMISSIONS: Record<string, string[]> = {
-  owner: [...INSTANCE_PERMISSION_CATALOG],
-  manager: [...INSTANCE_PERMISSION_CATALOG].filter((item) => item !== "instance.members"),
-  operator: ["instance.view", "instance.start", "instance.stop", "instance.restart", "instance.command"],
-  developer: [
-    "instance.view",
-    "instance.start",
-    "instance.stop",
-    "instance.restart",
-    "instance.command",
-    "instance.files.view",
-    "instance.files.edit",
-    "instance.config",
-    "instance.mods"
-  ],
-  support: [
-    "instance.view",
-    "instance.start",
-    "instance.stop",
-    "instance.restart",
-    "instance.command",
-    "instance.files.view",
-    "instance.files.edit",
-    "instance.config"
-  ],
+  full: [...INSTANCE_PERMISSION_CATALOG],
   viewer: ["instance.view"]
 };
+
+/** 前端角色下拉用的预设列表。 */
+export const INSTANCE_ROLE_PRESETS = [
+  { id: "full", label: "全部权限" },
+  { id: "viewer", label: "观察者" },
+  { id: "custom", label: "自定义" }
+];
 
 type EntityCtor<T> = new () => T;
 
 class CollaborationService {
-  readonly roles = new Map<string, StaffRole>();
   readonly members = new Map<string, InstanceMember>();
   readonly invites = new Map<string, CollaborationInvite>();
-  readonly approvals = new Map<string, CollaborationApproval>();
-  readonly tickets = new Map<string, SupportTicket>();
   readonly notifications = new Map<string, CollaborationNotification>();
-  readonly audits = new Map<string, CollaborationAudit>();
 
   private id() {
     return v4().replace(/-/g, "");
@@ -101,18 +62,15 @@ class CollaborationService {
 
   async initialize() {
     await Promise.all([
-      this.load("StaffRole", StaffRole, this.roles),
       this.load("InstanceMember", InstanceMember, this.members),
       this.load("CollaborationInvite", CollaborationInvite, this.invites),
-      this.load("CollaborationApproval", CollaborationApproval, this.approvals),
-      this.load("SupportTicket", SupportTicket, this.tickets),
-      this.load("CollaborationNotification", CollaborationNotification, this.notifications),
-      this.load("CollaborationAudit", CollaborationAudit, this.audits)
+      this.load("CollaborationNotification", CollaborationNotification, this.notifications)
     ]);
     await this.normalizeExpiredAccess();
-    await this.ensureBuiltInRoles();
+    await this.normalizeMemberRoles();
   }
 
+  /** 过期邀请标记为取消，过期成员自动失活。 */
   private async normalizeExpiredAccess() {
     const now = Date.now();
     const writes: Promise<unknown>[] = [];
@@ -133,30 +91,34 @@ class CollaborationService {
     await Promise.all(writes);
   }
 
-  private async ensureBuiltInRoles() {
-    const presets = [
-      { id: "operations", name: "Operations", description: "Users, plans and redeem codes", permissions: ["dashboard.view", "users.view", "users.manage", "redeem.view", "redeem.manage", "plans.manage", "tickets.manage", "tickets.review"] },
-      { id: "technical", name: "Technical administrator", description: "Nodes and instances", permissions: ["dashboard.view", "instances.view", "instances.operate", "instances.files", "instances.configure", "instances.members", "nodes.view", "nodes.manage", "tickets.manage", "tickets.review"] },
-      { id: "support", name: "Support", description: "Customer service and temporary support", permissions: ["dashboard.view", "users.view", "instances.view", "instances.operate", "tickets.manage", "tickets.review"] },
-      { id: "auditor", name: "Auditor", description: "Read-only audit access", permissions: ["dashboard.view", "users.view", "instances.view", "nodes.view", "redeem.view", "audit.view"] },
-      { id: "social-moderator", name: "Social moderator", description: "Review retained social messages", permissions: ["dashboard.view", "social.moderate"] }
-    ];
-    for (const preset of presets) {
-      const existing = this.roles.get(preset.id);
-      if (!existing) {
-        const role = Object.assign(new StaffRole(), preset, { builtIn: true, createdAt: Date.now(), updatedAt: Date.now() });
-        this.roles.set(role.id, role);
-        await Storage.getStorage().store("StaffRole", role.id, role);
-        continue;
+  /**
+   * 历史角色名收敛到 full / viewer：
+   * 老的 manager / operator / developer / support 统一按“全部权限”处理，
+   * 但不动它们已有的 permissions，避免静默扩权。
+   */
+  private async normalizeMemberRoles() {
+    const writes: Promise<unknown>[] = [];
+    for (const member of this.members.values()) {
+      let changed = false;
+      const role = this.normalizeInstanceRole(member.role);
+      if (role !== member.role) {
+        member.role = role;
+        changed = true;
       }
-      if (!existing.builtIn) continue;
-      const merged = Array.from(new Set([...existing.permissions, ...preset.permissions]));
-      if (merged.length !== existing.permissions.length) {
-        existing.permissions = merged;
-        existing.updatedAt = Date.now();
-        await Storage.getStorage().store("StaffRole", existing.id, existing);
+      const permissions = this.normalizePermissions(member.permissions, INSTANCE_PERMISSION_CATALOG);
+      if (!permissions.length) {
+        member.permissions = [...(INSTANCE_ROLE_PERMISSIONS[member.role] || INSTANCE_ROLE_PERMISSIONS.viewer)];
+        changed = true;
+      } else if (permissions.length !== member.permissions.length) {
+        member.permissions = permissions;
+        changed = true;
+      }
+      if (changed) {
+        member.updatedAt = Date.now();
+        writes.push(Storage.getStorage().store("InstanceMember", member.id, member));
       }
     }
+    await Promise.all(writes);
   }
 
   normalizePermissions(value: unknown, catalog: readonly string[]) {
@@ -165,25 +127,15 @@ class CollaborationService {
     return Array.from(new Set(value.filter((item): item is string => typeof item === "string" && allowed.has(item))));
   }
 
+  /**
+   * 角色归一化：只认 full / viewer 两个预设，其它一律视为自定义角色标识。
+   */
   normalizeInstanceRole(role: unknown) {
-    const value = String(role || "viewer").trim().toLowerCase();
-    if (value === "admin" || value === "administrator") return "manager";
-    return value;
-  }
-
-  userHasStaffPermission(user: User | undefined | null, permission: string) {
-    if (!user) return false;
-    if (user.permission >= 10 && !user.staffRoleId) return true;
-    if (!user.staffRoleId) return false;
-    const role = this.roles.get(user.staffRoleId);
-    const permissions = new Set([...(role?.permissions || []), ...(user.staffPermissions || [])]);
-    return permissions.has(permission);
-  }
-
-  getEffectiveStaffPermissions(user: User | undefined | null) {
-    if (!user?.staffRoleId) return user?.staffPermissions || [];
-    const role = this.roles.get(user.staffRoleId);
-    return Array.from(new Set([...(role?.permissions || []), ...(user.staffPermissions || [])]));
+    const value = String(role ?? "").trim().toLowerCase();
+    if (!value) return "viewer";
+    if (["owner", "manager", "admin", "administrator", "operator", "developer", "support", "full"].includes(value)) return "full";
+    if (["viewer", "guest", "readonly", "read-only", "observe", "observer"].includes(value)) return "viewer";
+    return value.slice(0, 40);
   }
 
   getInstanceMember(userUuid: string, daemonId: string, instanceUuid: string) {
@@ -198,32 +150,9 @@ class CollaborationService {
     return Boolean(member?.permissions.includes(permission) || member?.permissions.includes("*"));
   }
 
-  async saveRole(input: Partial<StaffRole>, id?: string) {
-    const role = id ? this.roles.get(id) : new StaffRole();
-    if (!role) throw new Error("Role not found");
-    if (!role.id) role.id = this.id();
-    role.name = String(input.name || role.name).trim().slice(0, 60);
-    role.description = String(input.description || role.description).trim().slice(0, 240);
-    role.permissions = this.normalizePermissions(input.permissions, STAFF_PERMISSION_CATALOG);
-    role.createdAt ||= Date.now();
-    role.updatedAt = Date.now();
-    this.roles.set(role.id, role);
-    await Storage.getStorage().store("StaffRole", role.id, role);
-    return role;
-  }
-
-  async deleteRole(id: string) {
-    const role = this.roles.get(id);
-    if (!role) throw new Error("Role not found");
-    if (role.builtIn) throw new Error("Built-in roles cannot be deleted");
-    this.roles.delete(id);
-    await Storage.getStorage().delete("StaffRole", id);
-  }
-
   listInstanceMembers(ownerUuid: string, daemonId?: string, instanceUuid?: string) {
     return Array.from(this.members.values())
       .filter((item) => item.ownerUuid === ownerUuid)
-      .filter((item) => !item.sourceTicketId)
       .filter((item) => !daemonId || item.daemonId === daemonId)
       .filter((item) => !instanceUuid || item.instanceUuid === instanceUuid)
       .sort((a, b) => b.createdAt - a.createdAt);
@@ -232,15 +161,20 @@ class CollaborationService {
   async updateMember(id: string, input: Partial<InstanceMember>) {
     const member = this.members.get(id);
     if (!member) throw new Error("Member not found");
-    if (member.sourceTicketId) throw new Error("Ticket support access must be managed from the ticket");
     if (input.role != null) {
       const role = this.normalizeInstanceRole(input.role);
-      if (!INSTANCE_ROLE_PERMISSIONS[role] || role === "owner") throw new Error("Invalid collaboration role");
       member.role = role;
-      if (input.permissions == null) member.permissions = [...INSTANCE_ROLE_PERMISSIONS[role]];
+      // 显式切换角色且未单独指定权限时，套用预设权限
+      if (input.permissions == null && INSTANCE_ROLE_PERMISSIONS[role]) {
+        member.permissions = [...INSTANCE_ROLE_PERMISSIONS[role]];
+      }
     }
-    if (input.permissions != null) member.permissions = this.normalizePermissions(input.permissions, INSTANCE_PERMISSION_CATALOG);
-    if (!member.permissions.length) member.permissions = INSTANCE_ROLE_PERMISSIONS[member.role] || INSTANCE_ROLE_PERMISSIONS.viewer;
+    if (input.permissions != null) {
+      member.permissions = this.normalizePermissions(input.permissions, INSTANCE_PERMISSION_CATALOG);
+    }
+    if (!member.permissions?.length) {
+      member.permissions = [...(INSTANCE_ROLE_PERMISSIONS[member.role] || INSTANCE_ROLE_PERMISSIONS.viewer)];
+    }
     if (input.expiresAt != null) member.expiresAt = Math.max(0, Number(input.expiresAt) || 0);
     if (input.active != null) member.active = Boolean(input.active);
     member.updatedAt = Date.now();
@@ -254,46 +188,11 @@ class CollaborationService {
     await Storage.getStorage().delete("InstanceMember", id);
   }
 
-  async grantTicketAccess(ticket: SupportTicket) {
-    if (!ticket.assigneeUuid || !ticket.daemonId || !ticket.instanceUuid || !ticket.temporaryAccessUntil) {
-      return null;
-    }
-    const existing = Array.from(this.members.values()).find(
-      (item) => item.sourceTicketId === ticket.id
-    );
-    const member = existing || new InstanceMember();
-    member.id ||= this.id();
-    member.ownerUuid = ticket.creatorUuid;
-    member.memberUuid = ticket.assigneeUuid;
-    member.daemonId = ticket.daemonId;
-    member.instanceUuid = ticket.instanceUuid;
-    member.role = "support";
-    member.permissions = [
-      "instance.view",
-      "instance.start",
-      "instance.stop",
-      "instance.restart",
-      "instance.command",
-      "instance.files.view",
-      "instance.files.edit",
-      "instance.config"
-    ];
-    member.expiresAt = ticket.temporaryAccessUntil;
-    member.active = ticket.status !== "closed" && ticket.temporaryAccessUntil > Date.now();
-    member.sourceTicketId = ticket.id;
-    member.createdAt ||= Date.now();
-    member.updatedAt = Date.now();
-    this.members.set(member.id, member);
-    await Storage.getStorage().store("InstanceMember", member.id, member);
-    return member;
-  }
-
   async createInvite(input: Partial<CollaborationInvite>) {
     if (!input.ownerUuid || !input.targetUuid || !input.daemonId || !input.instanceUuid) {
       throw new Error("Invite target and instance are required");
     }
     const role = this.normalizeInstanceRole(input.role);
-    if (!INSTANCE_ROLE_PERMISSIONS[role] || role === "owner") throw new Error("Invalid collaboration role");
     const existingMember = Array.from(this.members.values()).find(
       (item) => item.memberUuid === input.targetUuid && item.daemonId === input.daemonId && item.instanceUuid === input.instanceUuid
     );
@@ -312,7 +211,7 @@ class CollaborationService {
       status: "pending",
       createdAt: Date.now()
     });
-    if (!invite.permissions.length) invite.permissions = INSTANCE_ROLE_PERMISSIONS[invite.role] || INSTANCE_ROLE_PERMISSIONS.viewer;
+    if (!invite.permissions.length) invite.permissions = [...(INSTANCE_ROLE_PERMISSIONS[invite.role] || INSTANCE_ROLE_PERMISSIONS.viewer)];
     this.invites.set(invite.id, invite);
     await Storage.getStorage().store("CollaborationInvite", invite.id, invite);
     return invite;
@@ -329,8 +228,11 @@ class CollaborationService {
     member.memberUuid = memberUuid;
     member.daemonId = invite.daemonId;
     member.instanceUuid = invite.instanceUuid;
-    member.role = invite.role;
-    member.permissions = invite.permissions;
+    member.role = this.normalizeInstanceRole(invite.role);
+    member.permissions = this.normalizePermissions(invite.permissions, INSTANCE_PERMISSION_CATALOG);
+    if (!member.permissions.length) {
+      member.permissions = [...(INSTANCE_ROLE_PERMISSIONS[member.role] || INSTANCE_ROLE_PERMISSIONS.viewer)];
+    }
     member.expiresAt = invite.expiresAt;
     member.active = true;
     member.createdAt ||= Date.now();
@@ -352,153 +254,12 @@ class CollaborationService {
     return item;
   }
 
-  async createApproval(input: Partial<CollaborationApproval>) {
-    const item = Object.assign(new CollaborationApproval(), input, { id: this.id(), status: "pending", createdAt: Date.now() });
-    this.approvals.set(item.id, item);
-    await Storage.getStorage().store("CollaborationApproval", item.id, item);
-    return item;
-  }
-
-  async handleApproval(id: string, reviewerUuid: string, approved: boolean) {
-    const item = this.approvals.get(id);
-    if (!item) throw new Error("Approval not found");
-    if (item.status !== "pending") throw new Error("Approval has already been handled");
-    item.reviewerUuid = reviewerUuid;
-    item.status = approved ? "approved" : "rejected";
-    item.handledAt = Date.now();
-    await Storage.getStorage().store("CollaborationApproval", item.id, item);
-    return item;
-  }
-
-  async createTicket(input: Partial<SupportTicket>) {
-    const item = Object.assign(new SupportTicket(), input, { id: this.id(), status: "open", createdAt: Date.now(), updatedAt: Date.now() });
-    item.subject = String(item.subject).trim().slice(0, 120);
-    item.content = String(item.content).trim().slice(0, 5000);
-    if (!item.subject || !item.content) throw new Error("Ticket subject and details are required");
-    item.messages = [];
-    this.tickets.set(item.id, item);
-    await Storage.getStorage().store("SupportTicket", item.id, item);
-    return item;
-  }
-
-  async updateTicket(id: string, input: Partial<SupportTicket>) {
-    const item = this.tickets.get(id);
-    if (!item) throw new Error("Ticket not found");
-    this.assertTicketApprovedForHandling(item);
-    if (input.assigneeUuid != null) item.assigneeUuid = String(input.assigneeUuid);
-    if (input.status != null) item.status = String(input.status);
-    if (input.temporaryAccessUntil != null) item.temporaryAccessUntil = Math.max(0, Number(input.temporaryAccessUntil) || 0);
-    item.updatedAt = Date.now();
-    await Storage.getStorage().store("SupportTicket", item.id, item);
-    await this.grantTicketAccess(item);
-    return item;
-  }
-
-  async claimTicket(id: string, assigneeUuid: string) {
-    const item = this.tickets.get(id);
-    if (!item) throw new Error("Ticket not found");
-    if (item.status === "closed") throw new Error("Closed tickets cannot be claimed");
-    this.assertTicketApprovedForHandling(item);
-    if (item.assigneeUuid && item.assigneeUuid !== assigneeUuid) throw new Error("Ticket has already been assigned");
-    item.assigneeUuid = assigneeUuid;
-    item.status = "processing";
-    item.updatedAt = Date.now();
-    await Storage.getStorage().store("SupportTicket", item.id, item);
-    return item;
-  }
-
-  async replyTicket(id: string, author: User, content: string, staff: boolean) {
-    const item = this.tickets.get(id);
-    if (!item) throw new Error("Ticket not found");
-    if (item.status === "closed") throw new Error("Closed tickets cannot receive replies");
-    this.assertTicketApprovedForHandling(item);
-    const text = String(content || "").trim().slice(0, 5000);
-    if (!text) throw new Error("Reply content is required");
-    item.messages ||= [];
-    item.messages.push({
-      id: this.id(),
-      authorUuid: author.uuid,
-      authorName: author.userName,
-      authorType: staff ? "staff" : "user",
-      content: text,
-      createdAt: Date.now()
-    });
-    if (item.messages.length > 200) item.messages = item.messages.slice(-200);
-    item.status = staff ? "waiting_user" : item.assigneeUuid ? "processing" : "open";
-    item.updatedAt = Date.now();
-    await Storage.getStorage().store("SupportTicket", item.id, item);
-    return item;
-  }
-
-  async closeTicket(id: string) {
-    const item = this.tickets.get(id);
-    if (!item) throw new Error("Ticket not found");
-    item.status = "closed";
-    item.closedAt = Date.now();
-    item.updatedAt = item.closedAt;
-    await Storage.getStorage().store("SupportTicket", item.id, item);
-    await this.grantTicketAccess(item);
-    item.temporaryAccessUntil = 0;
-    await Storage.getStorage().store("SupportTicket", item.id, item);
-    return item;
-  }
-
-  async reopenTicket(id: string) {
-    const item = this.tickets.get(id);
-    if (!item) throw new Error("Ticket not found");
-    if (item.status !== "closed") throw new Error("Only closed tickets can be reopened");
-    this.assertTicketApprovedForHandling(item);
-    item.status = item.assigneeUuid ? "processing" : "open";
-    item.closedAt = 0;
-    item.updatedAt = Date.now();
-    await Storage.getStorage().store("SupportTicket", item.id, item);
-    await this.grantTicketAccess(item);
-    return item;
-  }
-
-  async reviewTicket(id: string, reviewerUuid: string, approved: boolean) {
-    const item = this.tickets.get(id);
-    if (!item) throw new Error("Ticket not found");
-    if (item.reviewStatus === "approved" || item.reviewStatus === "rejected") throw new Error("Ticket has already been reviewed");
-    item.reviewStatus = approved ? "approved" : "rejected";
-    item.reviewedByUuid = reviewerUuid;
-    item.reviewedAt = Date.now();
-    item.updatedAt = Date.now();
-    if (!approved) {
-      item.status = "closed";
-      item.closedAt = item.updatedAt;
-      item.assigneeUuid = "";
-      item.temporaryAccessUntil = 0;
-    } else if (item.status === "closed") {
-      item.status = "open";
-      item.closedAt = 0;
-    }
-    await Storage.getStorage().store("SupportTicket", item.id, item);
-    return item;
-  }
-
-  private assertTicketApprovedForHandling(item: SupportTicket) {
-    const isLegacyTicket = item.validityScore === 0 && !item.validityNote && !item.reviewedByUuid;
-    if (!isLegacyTicket && item.reviewStatus !== "approved") throw new Error("Ticket has not been approved for handling");
-  }
-
   async markNotificationRead(id: string, userUuid: string) {
     const item = this.notifications.get(id);
     if (!item || item.userUuid !== userUuid) throw new Error("Notification not found");
     item.read = true;
     await Storage.getStorage().store("CollaborationNotification", item.id, item);
     return item;
-  }
-
-  async log(actorUuid: string, actorName: string, action: string, target: string, detail: string, ip = "") {
-    const item = Object.assign(new CollaborationAudit(), { id: this.id(), actorUuid, actorName, action, target, detail: detail.slice(0, 2000), ip, createdAt: Date.now() });
-    this.audits.set(item.id, item);
-    await Storage.getStorage().store("CollaborationAudit", item.id, item);
-    const oldest = Array.from(this.audits.values()).sort((a, b) => b.createdAt - a.createdAt).slice(2000);
-    for (const record of oldest) {
-      this.audits.delete(record.id);
-      await Storage.getStorage().delete("CollaborationAudit", record.id);
-    }
   }
 }
 

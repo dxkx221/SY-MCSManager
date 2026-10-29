@@ -127,7 +127,6 @@ _  /  / / / /___  ____/ /_  /  / / / /_/ /_  / / / /_/ /_  /_/ //  __/  /
   await SystemUser.initialize();
   await AnnouncementService.initialize();
   await (await import("./app/service/collaboration_service")).default.initialize();
-  await (await import("./app/service/social_service")).default.initialize();
   await SystemRemoteService.initialize();
 
   const app = new Koa({

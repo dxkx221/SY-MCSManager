@@ -29,8 +29,6 @@ export interface IUser {
   ssoSub?: string;
   ssoBound?: boolean;
   readAnnouncementIds?: string[];
-  staffRoleId?: string;
-  staffPermissions?: string[];
   loginIpWhitelist?: string[];
   accountExpiresAt?: number;
   force2FA?: boolean;

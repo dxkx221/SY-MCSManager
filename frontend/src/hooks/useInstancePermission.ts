@@ -12,31 +12,20 @@ export function useInstancePermission(
         item.daemonId === toValue(daemonId) && item.instanceUuid === toValue(instanceId)
     )
   );
+  // collaborationOwnerUuid 有值说明这个实例是别人共享给我的
   const isShared = computed(() => Boolean(instance.value?.collaborationOwnerUuid));
   const permissions = computed(() => new Set(instance.value?.collaborationPermissions || []));
-  const staffPermissionMap: Record<string, string> = {
-    "instance.view": "instances.view",
-    "instance.start": "instances.operate",
-    "instance.stop": "instances.operate",
-    "instance.restart": "instances.operate",
-    "instance.kill": "instances.operate",
-    "instance.command": "instances.operate",
-    "instance.files.view": "instances.files",
-    "instance.files.edit": "instances.files",
-    "instance.config": "instances.configure",
-    "instance.mods": "instances.configure",
-    "instance.schedule": "instances.configure",
-    "instance.backup": "instances.configure",
-    "instance.members": "instances.members"
-  };
+
+  /**
+   * 判定依据只有三条：
+   * 1. 平台管理员
+   * 2. 自己名下的实例（未被共享出去的）
+   * 3. 协作成员被授予的具体权限
+   */
   const can = (permission: string) =>
     computed(
       () =>
-        (isAdmin.value && !state.userInfo?.staffRoleId) ||
-        Boolean(
-          staffPermissionMap[permission] &&
-            state.userInfo?.staffPermissions?.includes(staffPermissionMap[permission])
-        ) ||
+        isAdmin.value ||
         (!isShared.value && Boolean(instance.value)) ||
         permissions.value.has("*") ||
         permissions.value.has(permission)

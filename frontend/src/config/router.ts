@@ -8,8 +8,6 @@ import ForgotPasswordPage from "@/views/ForgotPassword.vue";
 import LoginPage from "@/views/Login.vue";
 import RegisterPage from "@/views/Register.vue";
 import SsoBindLogin from "@/views/SsoBindLogin.vue";
-import SupportTicketPage from "@/views/SupportTicketPage.vue";
-import TicketReviewPage from "@/views/TicketReviewPage.vue";
 import {
   createRouter,
   createWebHashHistory,
@@ -287,44 +285,6 @@ const originRouterConfig: RouterConfig[] = [
     meta: { permission: ROLE.USER, mainMenu: true }
   },
   {
-    path: "/social",
-    name: t("SOCIAL_TITLE"),
-    component: LayoutContainer,
-    meta: {
-      permission: ROLE.USER,
-      mainMenu: true
-    }
-  },
-  {
-    path: "/tickets",
-    name: "工单中心",
-    component: SupportTicketPage,
-    meta: {
-      permission: ROLE.USER,
-      mainMenu: true,
-      customClass: ["nav-button-primary"]
-    }
-  },
-  {
-    path: "/tickets/review",
-    name: "工单审核",
-    component: TicketReviewPage,
-    meta: {
-      permission: ROLE.ADMIN,
-      mainMenu: true,
-      staffPermission: "tickets.review"
-    }
-  },
-  {
-    path: "/collaboration-admin",
-    name: t("COLLAB_ORGANIZATION_TITLE"),
-    component: LayoutContainer,
-    meta: {
-      permission: ROLE.ADMIN,
-      mainMenu: true
-    }
-  },
-  {
     path: "/settings",
     name: t("TXT_CODE_b5c7b82d"),
     component: LayoutContainer,
@@ -513,14 +473,6 @@ router.beforeEach(async (to, from, next) => {
   if (!to.name) return next("/404");
 
   if (!state.userInfo?.token) return next("/login");
-
-  if (
-    state.userInfo.staffRoleId &&
-    to.meta.staffPermission &&
-    !state.userInfo.staffPermissions?.includes(String(to.meta.staffPermission))
-  ) {
-    return next("/collaboration-admin");
-  }
 
   if (toPagePermission > userPermission && userPermission !== ROLE.ADMIN) {
     return next("/customer");

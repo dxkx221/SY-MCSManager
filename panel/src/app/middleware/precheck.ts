@@ -16,8 +16,7 @@ export async function preCheckMiddleware(ctx: Context, next: () => Promise<void>
   if (isUploadRequest(ctx)) {
     const user = getUserFromCtx(ctx);
     const isAdmin = user?.permission === ROLE.ADMIN;
-    const isSocialMediaUpload = ctx.path.endsWith("/api/social/media") && (user?.permission || 0) >= ROLE.USER;
-    if (!isAdmin && !isSocialMediaUpload)
+    if (!isAdmin)
       throw new Error("Access denied: Invalid multipart/form-data request!");
   }
   return await next();

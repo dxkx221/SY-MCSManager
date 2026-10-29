@@ -28,8 +28,6 @@ export class User implements IUser {
   ssoSub = "";
   ssoBound = false;
   readAnnouncementIds: string[] = [];
-  staffRoleId = "";
-  staffPermissions: string[] = [];
   loginIpWhitelist: string[] = [];
   accountExpiresAt = 0;
   force2FA = false;

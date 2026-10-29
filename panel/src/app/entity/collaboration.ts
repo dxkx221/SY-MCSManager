@@ -1,15 +1,9 @@
 export type CollaborationStatus = "pending" | "approved" | "rejected" | "cancelled";
 
-export class StaffRole {
-  id = "";
-  name = "";
-  description = "";
-  permissions: string[] = [];
-  builtIn = false;
-  createdAt = 0;
-  updatedAt = 0;
-}
-
+/**
+ * 实例协作成员：把某个实例的若干权限授予另一个用户。
+ * role 只用于展示与预设套用，真正生效的是 permissions。
+ */
 export class InstanceMember {
   id = "";
   ownerUuid = "";
@@ -20,7 +14,6 @@ export class InstanceMember {
   permissions: string[] = [];
   expiresAt = 0;
   active = true;
-  sourceTicketId = "";
   createdAt = 0;
   updatedAt = 0;
 }
@@ -41,46 +34,6 @@ export class CollaborationInvite {
   handledAt = 0;
 }
 
-export class CollaborationApproval {
-  id = "";
-  requesterUuid = "";
-  reviewerUuid = "";
-  type = "";
-  target = "";
-  reason = "";
-  status: CollaborationStatus = "pending";
-  createdAt = 0;
-  handledAt = 0;
-}
-
-export class SupportTicket {
-  id = "";
-  creatorUuid = "";
-  assigneeUuid = "";
-  daemonId = "";
-  instanceUuid = "";
-  subject = "";
-  content = "";
-  status = "open";
-  reviewStatus = "pending";
-  validityScore = 0;
-  validityNote = "";
-  reviewedByUuid = "";
-  reviewedAt = 0;
-  temporaryAccessUntil = 0;
-  messages: Array<{
-    id: string;
-    authorUuid: string;
-    authorName: string;
-    authorType: "user" | "staff";
-    content: string;
-    createdAt: number;
-  }> = [];
-  closedAt = 0;
-  createdAt = 0;
-  updatedAt = 0;
-}
-
 export class CollaborationNotification {
   id = "";
   userUuid = "";
@@ -88,16 +41,5 @@ export class CollaborationNotification {
   title = "";
   content = "";
   read = false;
-  createdAt = 0;
-}
-
-export class CollaborationAudit {
-  id = "";
-  actorUuid = "";
-  actorName = "";
-  action = "";
-  target = "";
-  detail = "";
-  ip = "";
   createdAt = 0;
 }

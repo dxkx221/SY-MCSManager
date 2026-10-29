@@ -99,11 +99,6 @@ router.put("/setting", permission({ level: ROLE.ADMIN }), async (ctx) => {
     if (config.publicRegister != null) systemConfig.publicRegister = Boolean(config.publicRegister);
     if (config.terminalMarqueeText != null)
       systemConfig.terminalMarqueeText = String(config.terminalMarqueeText).trim().slice(0, 500);
-    if (config.socialModerationEnabled != null) systemConfig.socialModerationEnabled = Boolean(config.socialModerationEnabled);
-    if (config.socialSensitiveWords != null) {
-      if (!Array.isArray(config.socialSensitiveWords)) throw new Error("socialSensitiveWords must be an array");
-      systemConfig.socialSensitiveWords = Array.from(new Set(config.socialSensitiveWords.map(String).map((item) => item.trim()).filter(Boolean))).slice(0, 500);
-    }
 
     // Brand / basic info
     if (config.brandName != null) systemConfig.brandName = String(config.brandName);

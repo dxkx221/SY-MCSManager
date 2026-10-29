@@ -34,8 +34,6 @@ export interface BaseUserInfo {
   open2FA: boolean;
   ssoSub: string;
   ssoBound: boolean;
-  staffRoleId?: string;
-  staffPermissions?: string[];
   force2FA?: boolean;
   loginIpWhitelist?: string[];
   accountExpiresAt?: number;

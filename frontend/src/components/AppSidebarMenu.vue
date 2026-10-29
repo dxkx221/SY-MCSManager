@@ -48,8 +48,6 @@ const servicePaths = new Set([
   "/collaboration",
   "/collaboration/shared",
   "/collaboration/inbox",
-  "/social",
-  "/tickets",
   "/shop"
 ]);
 const corePathOrder = ["/overview", "/customer", "/instances", "/market"];
@@ -134,10 +132,6 @@ const routePathIcons: Record<string, Component> = {
   "/collaboration": TeamOutlined,
   "/collaboration/shared": ShareAltOutlined,
   "/collaboration/inbox": BellOutlined,
-  "/social": MessageOutlined,
-  "/tickets": InboxOutlined,
-  "/tickets/review": AuditOutlined,
-  "/collaboration-admin": SafetyCertificateOutlined,
   "/_open_page": LinkOutlined
 };
 

@@ -6,26 +6,6 @@ import { getUuidByApiKey, ILLEGAL_ACCESS_KEY, isAjax, logout } from "../service/
 import userSystem from "../service/user_service";
 import { systemConfig } from "../setting";
 import { checkSafeName } from "../utils/safe";
-import collaborationService from "../service/collaboration_service";
-
-function requiredStaffPermission(ctx: Koa.ParameterizedContext): string | null {
-  const path = ctx.path;
-  if (path.startsWith("/api/collaboration/roles") || path.startsWith("/api/collaboration/staff")) return "users.manage";
-  if (path.startsWith("/api/collaboration/audit")) return "audit.view";
-  if (path.startsWith("/api/social/moderation")) return "social.moderate";
-  if (path.startsWith("/api/collaboration/approvals")) return "approvals.review";
-  if (path.startsWith("/api/auth/search")) return "users.view";
-  if (path === "/api/auth" && ctx.method !== "GET") return "users.manage";
-  if (path.startsWith("/api/service")) return ctx.method === "GET" ? "nodes.view" : "nodes.manage";
-  if (path.startsWith("/api/redeem/plans")) return "plans.manage";
-  if (path.startsWith("/api/redeem")) return ctx.method === "GET" ? "redeem.view" : "redeem.manage";
-  if (path.startsWith("/api/overview/operation_logs")) return "audit.view";
-  if (path.startsWith("/api/overview")) return "dashboard.view";
-  if (path.startsWith("/api/settings")) return "settings.manage";
-  if (path.startsWith("/api/environment") || path.startsWith("/api/java")) return "nodes.manage";
-  if (path.startsWith("/api/instance")) return ctx.method === "GET" ? "instances.view" : "instances.configure";
-  return null;
-}
 
 /**
  * @description Request speed limit, 8 requests per second
@@ -113,12 +93,7 @@ export default (parameter: IPermissionCfg) => {
       // ONLY_ADMIN 模式：非管理员即便持有合法 API Key 也一律拒绝
       if (user && enableApiKey === "ONLY_ADMIN" && user.permission < ROLE.ADMIN)
         return disabledApiKey(ctx);
-      const requiredCapability = Number(parameter.level) >= 10 && user?.staffRoleId ? requiredStaffPermission(ctx) : null;
-      if (
-        user &&
-        user.permission >= Number(parameter.level) &&
-        (!requiredCapability || collaborationService.userHasStaffPermission(user, requiredCapability))
-      ) {
+      if (user && user.permission >= Number(parameter.level)) {
         return await next();
       } else {
         return apiError(ctx);
@@ -147,12 +122,7 @@ export default (parameter: IPermissionCfg) => {
         }
 
         // Judgment of permissions for ordinary users and administrative users
-        const requiredCapability = Number(parameter.level) >= 10 && user?.staffRoleId ? requiredStaffPermission(ctx) : null;
-        if (
-          user &&
-          user.permission >= Number(parameter.level) &&
-          (!requiredCapability || collaborationService.userHasStaffPermission(user, requiredCapability))
-        ) {
+        if (user && user.permission >= Number(parameter.level)) {
           return await next();
         }
       }
