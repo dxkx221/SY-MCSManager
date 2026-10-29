@@ -62,6 +62,16 @@ router.put("/setting", permission({ level: ROLE.ADMIN }), async (ctx) => {
       systemConfig.allowedSsoOrigins = String(config.allowedSsoOrigins)
         .replace(/[\r\n\t]/g, "")
         .slice(0, 2000);
+    // 多前端共享会话的 Cookie 域（例：.mcszy.cn）。只保留主机名形式，剔除协议与路径。
+    if (config.sessionCookieDomain != null)
+      systemConfig.sessionCookieDomain = String(config.sessionCookieDomain)
+        .trim()
+        .replace(/^[a-z]+:\/\//i, "")
+        .replace(/[/?#].*$/, "")
+        .slice(0, 200);
+    // 同一账号是否只允许一处在线（登录一处，其它前端/设备会话立即失效）
+    if (config.singleSessionEnabled != null)
+      systemConfig.singleSessionEnabled = Boolean(config.singleSessionEnabled);
     if (config.gzip != null) systemConfig.gzip = config.gzip;
     if (config.maxCompress != null) systemConfig.maxCompress = config.maxCompress;
     if (config.maxDownload != null) systemConfig.maxDownload = config.maxDownload;

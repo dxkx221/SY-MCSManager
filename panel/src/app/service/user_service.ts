@@ -86,6 +86,7 @@ class UserSubsystem {
     if (config.loginIpWhitelist != null) instance.loginIpWhitelist = Array.isArray(config.loginIpWhitelist) ? config.loginIpWhitelist.map(String).slice(0, 50) : [];
     if (config.accountExpiresAt != null) instance.accountExpiresAt = Math.max(0, Number(config.accountExpiresAt) || 0);
     if (config.force2FA != null) instance.force2FA = Boolean(config.force2FA);
+    if (config.sessionEpoch != null) instance.sessionEpoch = String(config.sessionEpoch);
     if (config.instances) this.setUserInstances(uuid, config.instances);
     if (config.passWord) {
       instance.passWordType = UserPassWordType.bcrypt;

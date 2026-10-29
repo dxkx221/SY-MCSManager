@@ -31,6 +31,9 @@ export class User implements IUser {
   loginIpWhitelist: string[] = [];
   accountExpiresAt = 0;
   force2FA = false;
+  // 单点登录控制：每次登录生成新的 epoch 写入用户记录，
+  // 会话里保存同一值；不一致说明该账号已在别处登录，本会话立即失效。
+  sessionEpoch = "";
 }
 
 export enum ROLE {

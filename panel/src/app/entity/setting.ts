@@ -24,6 +24,18 @@ export default class SystemConfig {
   // 示例：fe1.mcszy.cn,fe2.mcszy.cn
   allowedSsoOrigins: string = "";
 
+  // ===== 多前端共享会话 =====
+  // 会话签名密钥。固定后进程重启、以及多个前端进程之间可以共享同一份会话。
+  // 留空则每次启动随机生成（旧行为，重启即掉线）。
+  sessionSecret: string = "";
+  // 会话 Cookie 名称。多个前端必须一致，否则用户在每个域名下各有一份会话。
+  sessionKey: string = "";
+  // 会话 Cookie 作用域。设置为 .mcszy.cn 这类父域后，所有前端子域共享同一份登录态。
+  // 留空表示只对当前域名生效。
+  sessionCookieDomain: string = "";
+  // 同一账号是否只允许一处在线（登录一处，其它前端/设备上的会话立即失效）
+  singleSessionEnabled: boolean = true;
+
   // Whether to use Gzip compression for HTTP return information
   gzip: boolean = false;
 

@@ -68,6 +68,12 @@ export function loginSuccess(ctx: Koa.ParameterizedContext, userName: string) {
   if (ipMap) resetFailure(ipMap, ip || "");
 
   user.loginTime = new Date().toLocaleString();
+  // 单点登录：每次登录都刷新该账号的会话标识。
+  // 旧会话（其它前端 / 其它设备 / 同一浏览器的另一个标签）在下一次请求时会因
+  // epoch 不匹配而被踢下线，从而只保留最后一次登录的那一处。
+  const sessionEpoch = timeUuid();
+  ctx.session["epoch"] = sessionEpoch;
+  userSystem.edit(user.uuid, { sessionEpoch, loginTime: user.loginTime });
   ctx.session["login"] = true;
   ctx.session["userName"] = userName;
   ctx.session["uuid"] = user.uuid;

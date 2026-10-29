@@ -121,6 +121,17 @@ export default (parameter: IPermissionCfg) => {
           return logout(ctx);
         }
 
+        // 单点登录：会话里的 epoch 与账号当前 epoch 不一致，
+        // 说明该账号已在另一个前端/设备登录，本会话直接失效。
+        if (
+          user &&
+          systemConfig?.singleSessionEnabled !== false &&
+          user.sessionEpoch &&
+          user.sessionEpoch !== ctx.session["epoch"]
+        ) {
+          return logout(ctx);
+        }
+
         // Judgment of permissions for ordinary users and administrative users
         if (user && user.permission >= Number(parameter.level)) {
           return await next();

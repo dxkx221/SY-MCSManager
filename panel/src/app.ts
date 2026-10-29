@@ -161,11 +161,15 @@ _  /  / / / /___  ____/ /_  /  / / / /_/ /_  / / / /_/ /_  /_/ //  __/  /
     })
   );
 
-  app.keys = [v4()];
+  // 多前端共享会话：签名密钥与 Cookie 名取自持久化配置。
+  // 固定之后，进程重启不会掉线，多个前端进程/多个子域之间共享同一份登录态；
+  // Cookie 域设为父域（如 .mcszy.cn）后，任一前端登录，其它前端都直接认。
+  app.keys = [systemConfig?.sessionSecret || v4()];
   app.use(
     session(
       {
-        key: v4(),
+        key: systemConfig?.sessionKey || v4(),
+        domain: systemConfig?.sessionCookieDomain || undefined,
         maxAge: 86400000,
         overwrite: true,
         httpOnly: true,

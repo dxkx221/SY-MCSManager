@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import { getProPanelUrl } from "@/components/IframeBox/config";
 import IframeBox from "@/components/IframeBox/index.vue";
 import LeftMenusPanel from "@/components/LeftMenusPanel.vue";
@@ -1325,6 +1325,34 @@ onUnmounted(() => {
                         {{ item.label }}
                       </a-select-option>
                     </a-select>
+                  </a-form-item>
+
+                  <a-form-item>
+                    <a-typography-title :level="5">多前端共享会话</a-typography-title>
+                    <a-typography-paragraph>
+                      <a-typography-text type="secondary">
+                        多个前端域名指向同一个面板时，把会话 Cookie 域设为父域（例如
+                        <code>.mcszy.cn</code>），用户在任意一个前端登录后，其余前端无需再次登录。
+                        留空则会话只对当前域名生效。
+                      </a-typography-text>
+                    </a-typography-paragraph>
+                    <a-input
+                      v-model:value.prop="(formData as any).sessionCookieDomain"
+                      style="max-width: 320px"
+                      placeholder=".mcszy.cn"
+                      allow-clear
+                    />
+                  </a-form-item>
+
+                  <a-form-item>
+                    <a-typography-title :level="5">同一账号只允许一处在线</a-typography-title>
+                    <a-typography-paragraph>
+                      <a-typography-text type="secondary">
+                        开启后，账号在某个前端登录，其它前端与设备上的旧会话会立即被踢下线；
+                        关闭则允许多处同时在线。
+                      </a-typography-text>
+                    </a-typography-paragraph>
+                    <a-switch v-model:checked.prop="(formData as any).singleSessionEnabled" />
                   </a-form-item>
 
                   <a-form-item>
