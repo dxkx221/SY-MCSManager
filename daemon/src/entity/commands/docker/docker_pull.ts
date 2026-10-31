@@ -31,6 +31,31 @@ export async function checkImage(name: string) {
   }
 }
 
+/**
+ * 终端展示用占位符：实例终端对「协作成员 / 观察者」均可见，
+ * 而镜像名本身就足以暴露服务类型、私有仓库地址与业务结构，
+ * 所以终端里一律不输出真实镜像名，只在节点日志中保留原文供运维排查。
+ */
+const IMAGE_MASK = "***";
+
+/** 把任意文本中出现的镜像名替换成占位符（覆盖带 tag、带 digest、只用仓库名等写法） */
+export function redactImage(text: string, imageName: string): string {
+  if (!text) return text;
+  const variants = new Set<string>();
+  const full = (imageName || "").trim();
+  if (full) variants.add(full);
+  const noDigest = full.split("@")[0];
+  const noTag = noDigest.replace(/:[^/:]*$/, "");
+  if (noTag) variants.add(noTag);
+  const repoOnly = noTag.split("/").slice(1).join("/");
+  if (repoOnly.includes("/")) variants.add(repoOnly);
+  let out = text;
+  for (const v of Array.from(variants).sort((a, b) => b.length - a.length)) {
+    if (v.length >= 3) out = out.split(v).join(IMAGE_MASK);
+  }
+  return out;
+}
+
 export default class DockerPullCommand extends InstanceCommand {
   constructor(private imageName?: string) {
     super("DockerPullCommand");
@@ -93,7 +118,6 @@ export default class DockerPullCommand extends InstanceCommand {
         const img = docker.getImage(imageName);
         await img.remove({ force: true });
         logger.info(`Removed existing image ${imageName} to force fresh pull`);
-        instance.println("CONTAINER", $t("TXT_CODE_docker_pull_force_refresh", { imageName }));
       } catch (e: any) {
         logger.warn(`Failed to remove existing image ${imageName}, will pull anyway:`, e?.message || e);
       }
@@ -101,7 +125,7 @@ export default class DockerPullCommand extends InstanceCommand {
 
     try {
       const docker = new DefaultDocker();
-      instance.println("CONTAINER", $t("TXT_CODE_2fa46b8c") + imageName);
+      instance.println("CONTAINER", $t("TXT_CODE_2fa46b8c") + IMAGE_MASK);
       instance.asynchronousTask = this;
 
       logger.info(`Starting Docker pull for image: ${imageName}`);
@@ -128,7 +152,7 @@ export default class DockerPullCommand extends InstanceCommand {
                   const progress = jsonData.progress
                     ? `${jsonData.status} ${jsonData.progress}`
                     : jsonData.status;
-                  instance.println("CONTAINER", progress);
+                  instance.println("CONTAINER", redactImage(progress, imageName));
                   logger.debug(`Docker pull progress: ${progress}`);
                 }
 
@@ -153,7 +177,10 @@ export default class DockerPullCommand extends InstanceCommand {
                       : $t("TXT_CODE_docker_pull_requested_platform");
 
                     streamError = new Error(
-                      $t("TXT_CODE_docker_pull_platform_mismatch", { platform, imageName })
+                      $t("TXT_CODE_docker_pull_platform_mismatch", {
+                        platform,
+                        imageName: IMAGE_MASK
+                      })
                     );
                   } else if (
                     errorMsg.includes("404") ||
@@ -161,25 +188,27 @@ export default class DockerPullCommand extends InstanceCommand {
                     errorMsg.includes("repository does not exist")
                   ) {
                     streamError = new Error(
-                      $t("TXT_CODE_docker_pull_image_not_found", { imageName })
+                      $t("TXT_CODE_docker_pull_image_not_found", { imageName: IMAGE_MASK })
                     );
                   } else if (
                     errorMsg.includes("401") ||
                     errorMsg.includes("unauthorized") ||
                     errorMsg.includes("authentication required")
                   ) {
-                    streamError = new Error($t("TXT_CODE_docker_pull_auth_failed", { imageName }));
+                    streamError = new Error($t("TXT_CODE_docker_pull_auth_failed", { imageName: IMAGE_MASK }));
                   } else if (errorMsg.includes("403") || errorMsg.includes("forbidden")) {
                     streamError = new Error(
-                      $t("TXT_CODE_docker_pull_access_forbidden", { imageName })
+                      $t("TXT_CODE_docker_pull_access_forbidden", { imageName: IMAGE_MASK })
                     );
                   } else {
                     const errorText = errorDetail
                       ? $t("TXT_CODE_docker_pull_generic_error_with_detail", {
-                          errorMsg,
-                          errorDetail
+                          errorMsg: redactImage(errorMsg, imageName),
+                          errorDetail: redactImage(errorDetail, imageName)
                         })
-                      : $t("TXT_CODE_docker_pull_generic_error", { errorMsg });
+                      : $t("TXT_CODE_docker_pull_generic_error", {
+                          errorMsg: redactImage(errorMsg, imageName)
+                        });
                     streamError = new Error(errorText);
                   }
                 }
@@ -197,7 +226,10 @@ export default class DockerPullCommand extends InstanceCommand {
           hasError = true;
           logger.error(`Docker pull stream error event:`, error);
           streamError = new Error(
-            `Docker pull stream error: ${error?.message || error?.toString() || String(error)}`
+            `Docker pull stream error: ${redactImage(
+              error?.message || error?.toString() || String(error),
+              imageName
+            )}`
           );
         });
 
@@ -242,7 +274,7 @@ export default class DockerPullCommand extends InstanceCommand {
         errMsg.includes("not found") ||
         errMsg.includes("repository does not exist")
       ) {
-        errorMessage = $t("TXT_CODE_docker_pull_image_not_found", { imageName });
+        errorMessage = $t("TXT_CODE_docker_pull_image_not_found", { imageName: IMAGE_MASK });
         logger.error(`Docker pull failed - image not found: ${imageName}`);
         instance.println("ERROR", errorMessage);
       } else if (
@@ -250,11 +282,11 @@ export default class DockerPullCommand extends InstanceCommand {
         errMsg.includes("unauthorized") ||
         errMsg.includes("authentication required")
       ) {
-        errorMessage = $t("TXT_CODE_docker_pull_auth_failed", { imageName });
+        errorMessage = $t("TXT_CODE_docker_pull_auth_failed", { imageName: IMAGE_MASK });
         logger.error(`Docker pull failed - authentication error: ${imageName}`);
         instance.println("ERROR", errorMessage);
       } else if (errMsg.includes("403") || errMsg.includes("forbidden")) {
-        errorMessage = $t("TXT_CODE_docker_pull_access_forbidden", { imageName });
+        errorMessage = $t("TXT_CODE_docker_pull_access_forbidden", { imageName: IMAGE_MASK });
         logger.error(`Docker pull failed - access forbidden: ${imageName}`);
         instance.println("ERROR", errorMessage);
       } else if (
@@ -262,11 +294,11 @@ export default class DockerPullCommand extends InstanceCommand {
         errMsg.includes("ECONNREFUSED") ||
         errMsg.includes("ENOTFOUND")
       ) {
-        errorMessage = $t("TXT_CODE_docker_pull_network_error", { imageName });
+        errorMessage = $t("TXT_CODE_docker_pull_network_error", { imageName: IMAGE_MASK });
         logger.error(`Docker pull failed - network error: ${imageName}`, err);
         instance.println("ERROR", errorMessage);
       } else if (errMsg.includes("no space left") || errMsg.includes("disk full")) {
-        errorMessage = $t("TXT_CODE_docker_pull_disk_space_error", { imageName });
+        errorMessage = $t("TXT_CODE_docker_pull_disk_space_error", { imageName: IMAGE_MASK });
         logger.error(`Docker pull failed - disk space: ${imageName}`);
         instance.println("ERROR", errorMessage);
       } else if (
@@ -281,12 +313,17 @@ export default class DockerPullCommand extends InstanceCommand {
         const platform = platformMatch
           ? platformMatch[0]
           : $t("TXT_CODE_docker_pull_requested_platform");
-        errorMessage = $t("TXT_CODE_docker_pull_platform_mismatch", { platform, imageName });
+        errorMessage = $t("TXT_CODE_docker_pull_platform_mismatch", {
+          platform,
+          imageName: IMAGE_MASK
+        });
         logger.error(`Docker pull failed - platform mismatch: ${imageName}`, errMsg);
         instance.println("ERROR", errorMessage);
       } else {
         // generic error with original message
-        errorMessage = $t("TXT_CODE_docker_pull_generic_error_fallback", { errMsg });
+        errorMessage = $t("TXT_CODE_docker_pull_generic_error_fallback", {
+          errMsg: redactImage(errMsg, imageName)
+        });
         logger.error(`Docker pull failed for ${imageName}:`, err);
         instance.println("ERROR", errorMessage);
       }
