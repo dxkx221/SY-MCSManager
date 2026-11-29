@@ -4,26 +4,15 @@ import IframeBox from "@/components/IframeBox/index.vue";
 import LeftMenusPanel from "@/components/LeftMenusPanel.vue";
 import Loading from "@/components/Loading.vue";
 import AnnouncementManage from "@/widgets/announcementmanage.vue";
-import RedeemCodeManageCard from "@/widgets/RedeemCodeManageCard.vue";
 import PlanManageCard from "@/widgets/PlanManageCard.vue";
 import { useUploadFileDialog } from "@/components/fc";
 import { router } from "@/config/router";
 import { SUPPORTED_LANGS, isCN, t } from "@/lang/i18n";
-import { remoteNodeList, setSettingInfo, settingInfo, setTerminalMarqueeInfo } from "@/services/apis";
+import { setSettingInfo, settingInfo, setTerminalMarqueeInfo } from "@/services/apis";
 import { useAppConfigStore } from "@/stores/useAppConfigStore";
 import { useLayoutConfigStore } from "@/stores/useLayoutConfig";
 import { useLayoutContainerStore } from "@/stores/useLayoutContainerStore";
 import { arrayFilter } from "@/tools/array";
-import {
-  listRedeemCodes,
-  createRedeemCode,
-  batchCreateRedeemCodes,
-  deleteRedeemCodes,
-  listRedeemPlans,
-  exportRedeemCodes,
-  type RedeemCodeItem,
-  type RedeemPlanItem
-} from "@/services/apis/redeem";
 import { reportErrorMsg } from "@/tools/validator";
 import type { LayoutCard, Settings } from "@/types";
 import {
@@ -31,11 +20,8 @@ import {
   BankOutlined,
   BookOutlined,
   BugOutlined,
-  DeleteOutlined,
-  DownloadOutlined,
   EditOutlined,
   GithubOutlined,
-  GiftOutlined,
   LockOutlined,
   MailOutlined,
   MessageOutlined,
@@ -131,7 +117,6 @@ const saveMarquee = async () => {
   }
 };
 
-type SelectLikeValue = string | number | boolean | null | undefined | Array<string | number | boolean>;
 type SettingsMenuItem = {
   title: string;
   key: string;
@@ -175,18 +160,7 @@ const menus = arrayFilter<SettingsMenuItem>([
   },
   { title: "公告管理", key: "announcement", icon: MessageOutlined },
   {
-    title: "兑换码",
-    key: "redeem",
-    icon: GiftOutlined,
-    click() { void loadRedeemCodes(); void loadRedeemPlansData(); }
-  },
-  {
-    title: "兑换码分组",
-    key: "redeemGroups",
-    icon: BankOutlined
-  },
-  {
-    title: "套餐管理",
+    title: t("REDEEM_ADMIN_TITLE"),
     key: "plans",
     icon: ShopOutlined
   },
@@ -491,205 +465,7 @@ const submitSso = async () => {
   await doSubmitSso();
 };
 
-// ─── Redeem code state ───
-const DUR_OPTIONS = [
-  { label: "小时", value: "hour" },
-  { label: "天", value: "day" },
-  { label: "月 (30天)", value: "month" },
-  { label: "年 (365天)", value: "year" },
-  { label: "永久", value: "permanent" }
-];
-
-const formatHours = (h: number) => {
-  if (h >= 876000) return "永久";
-  if (h % 8760 === 0) return `${h / 8760} 年`;
-  if (h % 720 === 0) return `${h / 720} 月`;
-  if (h % 24 === 0) return `${h / 24} 天`;
-  return `${h} 小时`;
-};
-
-const pd = (p: RedeemPlanItem) => {
-  return p.durationUnit === "permanent" ? "永久" : `${p.durationValue || 24} ${{ hour: "小时", day: "天", month: "月", year: "年" }[p.durationUnit] || "小时"}`;
-};
-
-const genDurationUnit = ref("hour");
-const genDurationValue = ref(24);
-const genHours = computed(() => {
-  if (genDurationUnit.value === "permanent") return 876000;
-  const v = genDurationValue.value;
-  switch (genDurationUnit.value) {
-    case "day": return v * 24;
-    case "month": return v * 720;
-    case "year": return v * 8760;
-    default: return v;
-  }
-});
-const genMaxUses = ref(1);
-const genCount = ref(1);
-const genNote = ref("");
-const genImage = ref("");
-const genDaemonId = ref("");
-const genLoading = ref(false);
-const genResult = ref("");
-const genBatchResult = ref<string[]>([]);
-
-const redeemCodes = ref<RedeemCodeItem[]>([]);
-const redeemLoading = ref(false);
-const selectedCodes = ref<string[]>([]);
-
-const redeemColumns = [
-  { title: "兑换码", key: "code", dataIndex: "code" },
-  { title: "时长", key: "hours", dataIndex: "hours" },
-  { title: "使用次数", key: "uses" },
-  { title: "备注", key: "note", dataIndex: "note" },
-  { title: "创建时间", key: "createdAt", dataIndex: "createdAt" },
-  { title: "创建人", key: "createdBy", dataIndex: "createdBy" }
-];
-
-const onCodeSelectChange = (keys: Array<string | number>) => {
-  selectedCodes.value = keys.map(String);
-};
-
-const handleGenerateCode = async () => {
-  if (!genPlanId.value) {
-    if (!genImage.value.trim()) {
-      message.warning("请填写 Docker 镜像名");
-      return;
-    }
-    if (!genDaemonId.value.trim()) {
-      message.warning("请选择要部署的节点");
-      return;
-    }
-  }
-  if (genCount.value < 1 || genCount.value > 500) {
-    message.warning("生成数量需在 1 到 500 之间");
-    return;
-  }
-  genLoading.value = true;
-  genResult.value = "";
-  genBatchResult.value = [];
-  try {
-    const data = {
-      hours: genHours.value,
-      maxUses: genMaxUses.value,
-      config: genPlanId.value
-        ? "{}"
-        : JSON.stringify({
-            productId: 1,
-            daemonId: genDaemonId.value,
-            config: {
-              nickname: genImage.value.trim(),
-              type: "docker",
-              docker: {
-                image: genImage.value.trim()
-              }
-            }
-          }),
-      planId: genPlanId.value ?? undefined,
-      note: genNote.value
-    };
-    if (genCount.value === 1) {
-      const res = await createRedeemCode().execute({ data });
-      genResult.value = res.value?.code ?? "";
-    } else {
-      const res = await batchCreateRedeemCodes().execute({ data: { ...data, count: genCount.value } });
-      genBatchResult.value = res.value?.codes ?? [];
-    }
-    await loadRedeemCodes();
-  } catch (err: any) {
-    reportErrorMsg(err);
-  } finally {
-    genLoading.value = false;
-  }
-};
-
-const loadRedeemCodes = async () => {
-  redeemLoading.value = true;
-  try {
-    const res = await listRedeemCodes().execute({ params: { pageSize: 100 } });
-    redeemCodes.value = res.value?.data ?? [];
-  } catch {
-    // ignore
-  } finally {
-    redeemLoading.value = false;
-  }
-};
-
-const handleDeleteCodes = async () => {
-  if (selectedCodes.value.length === 0) return;
-  Modal.confirm({
-    title: "确认删除选中的兑换码？",
-    content: `将删除 ${selectedCodes.value.length} 个兑换码，此操作不可撤销。`,
-    okType: "danger",
-    async onOk() {
-      try {
-        await deleteRedeemCodes().execute({ data: selectedCodes.value });
-        message.success("已删除");
-        selectedCodes.value = [];
-        await loadRedeemCodes();
-      } catch (err: any) {
-        reportErrorMsg(err);
-      }
-    }
-  });
-};
-
-// ─── Export ───
-const exportPlanId = ref<string | undefined>(undefined);
-const handleExportAll = async () => {
-  try {
-    await exportRedeemCodes();
-    message.success("导出成功");
-  } catch (e: any) {
-    reportErrorMsg(e);
-  }
-};
-const handleExportByPlan = async () => {
-  if (!exportPlanId.value) { message.warning("请先选择套餐"); return; }
-  try {
-    await exportRedeemCodes(exportPlanId.value);
-    message.success("导出成功");
-  } catch (e: any) {
-    reportErrorMsg(e);
-  }
-};
-
-// ─── 套餐 state ───
-const plans = ref<RedeemPlanItem[]>([]);
-const planNodes = ref<any[]>([]);
-// In redeem gen form: selected plan (null = manual)
-const genPlanId = ref<string | undefined>(undefined);
-
-const loadRedeemPlansData = async () => {
-  try {
-    const planRes = await listRedeemPlans().execute();
-    plans.value = planRes.value ?? [];
-  } catch (err: any) {
-    plans.value = [];
-    reportErrorMsg(err);
-  }
-
-  try {
-    const nodeRes = await remoteNodeList().execute();
-    planNodes.value = nodeRes.value ?? [];
-  } catch {
-    // 节点列表只影响手动配置，不应影响管理员查看/选择全局套餐。
-    planNodes.value = [];
-  }
-};
-
-const onGenPlanSelect = (planId: SelectLikeValue) => {
-  const id = typeof planId === "string" ? planId : undefined;
-  genPlanId.value = id;
-  if (id) {
-    const plan = plans.value.find((p) => p.id === id);
-    if (plan) {
-      genDurationUnit.value = plan.durationUnit || "hour";
-      genDurationValue.value = plan.durationValue || 24;
-      genNote.value = plan.note || "";
-    }
-  }
-};
+const initialRedeemTab = ref<"codes" | "batches">();
 
 const leftMenusPanelRef = ref<InstanceType<typeof LeftMenusPanel>>();
 
@@ -749,12 +525,9 @@ onMounted(async () => {
     if (router.currentRoute.value.query.tab === "announcement") {
       leftMenusPanelRef.value?.setActiveKey("announcement");
     }
-    if (router.currentRoute.value.query.tab === "redeem") {
-      leftMenusPanelRef.value?.setActiveKey("redeem");
-      loadRedeemCodes();
-      loadRedeemPlansData();
-    }
-    if (router.currentRoute.value.query.tab === "plans") {
+    const tab = router.currentRoute.value.query.tab;
+    if (tab === "redeem" || tab === "redeemGroups" || tab === "plans") {
+      initialRedeemTab.value = tab === "redeem" ? "codes" : tab === "redeemGroups" ? "batches" : undefined;
       leftMenusPanelRef.value?.setActiveKey("plans");
     }
   }, 100);
@@ -1776,87 +1549,9 @@ onUnmounted(() => {
             <div class="content-box" :style="{ maxHeight: card.height }"><AnnouncementManage /></div>
           </template>
 
-          <!-- ─── Redeem Code Card ─── -->
-          <template #redeem>
-            <div class="content-box" :style="{ maxHeight: card.height }">
-              <a-typography-title :level="4" class="mb-24">
-                兑换码管理
-              </a-typography-title>
-              <div style="text-align: left">
-                <a-card size="small" class="mb-20" title="生成兑换码">
-                  <div class="gen-form-v">
-                    <div class="gen-f">
-                      <div class="gen-l">选择套餐</div>
-                      <a-select v-model:value="genPlanId" placeholder="不选则手动配置" allow-clear style="width: 100%" @change="onGenPlanSelect as any">
-                        <a-select-option v-for="p in plans" :key="p.id" :value="p.id">{{ p.name }} · {{ pd(p) }} · {{ p.memory }}MB</a-select-option>
-                      </a-select>
-                    </div>
-                    <div v-if="!genPlanId" class="gen-f">
-                      <div class="gen-l">Docker 镜像</div>
-                      <a-input v-model:value="genImage" placeholder="例如: itzg/minecraft-server" style="width: 100%" />
-                    </div>
-                    <div v-if="!genPlanId" class="gen-f">
-                      <div class="gen-l">部署节点</div>
-                      <a-select v-model:value="genDaemonId" placeholder="选择部署节点" style="width: 100%">
-                        <a-select-option v-for="n in planNodes" :key="n.uuid" :value="n.uuid">{{ n.remarks || n.ip || n.uuid }}</a-select-option>
-                      </a-select>
-                    </div>
-                    <div class="gen-f">
-                      <div class="gen-l">时长</div>
-                      <div class="redeem-duration-row">
-                        <a-select v-model:value="genDurationUnit" :options="DUR_OPTIONS" style="width: 140px" />
-                        <a-input-number v-if="genDurationUnit !== 'permanent'" v-model:value="genDurationValue" :min="1" :max="9999" style="width: 100px" />
-                        <span class="redeem-duration-hint">{{ formatHours(genHours) }}</span>
-                      </div>
-                    </div>
-                    <div class="gen-row">
-                      <div class="gen-f gen-half"><div class="gen-l">生成数量</div><a-input-number v-model:value="genCount" :min="1" :max="500" style="width: 100%" /></div>
-                      <div class="gen-f gen-half"><div class="gen-l">最大使用次数</div><a-input-number v-model:value="genMaxUses" :min="1" :max="9999" style="width: 100%" /></div>
-                    </div>
-                    <div class="gen-f"><div class="gen-l">备注</div><a-input v-model:value="genNote" placeholder="选填" style="width: 100%" /></div>
-                    <div class="gen-f"><a-button type="primary" :loading="genLoading" block @click="handleGenerateCode">生成兑换码</a-button></div>
-                  </div>
-                  <div v-if="genResult || genBatchResult.length" class="mt-12">
-                    <a-alert type="success" :show-icon="false">
-                      <template #message>
-                        <template v-if="genBatchResult.length">已批量生成 {{ genBatchResult.length }} 个兑换码：<div class="redeem-batch-result"><a-typography-text v-for="code in genBatchResult" :key="code" copyable strong>{{ code }}</a-typography-text></div></template>
-                        <template v-else>兑换码已生成：<a-typography-text copyable strong>{{ genResult }}</a-typography-text></template>
-                      </template>
-                    </a-alert>
-                  </div>
-                </a-card>
-                <a-card size="small" title="全部兑换码">
-                  <template #extra>
-                    <a-space :size="8" wrap>
-                      <a-button size="small" @click="handleExportAll"><DownloadOutlined /> 导出未使用</a-button>
-                      <a-select v-model:value="exportPlanId" allow-clear placeholder="按套餐" size="small" style="width: 140px"><a-select-option v-for="p in plans" :key="p.id" :value="p.id">{{ p.name || p.image }}</a-select-option></a-select>
-                      <a-button size="small" :disabled="!exportPlanId" @click="handleExportByPlan">导出</a-button>
-                      <a-divider type="vertical" />
-                      <a-button size="small" danger :disabled="selectedCodes.length === 0" @click="handleDeleteCodes"><DeleteOutlined /> 删除选中</a-button>
-                    </a-space>
-                  </template>
-                  <a-table :columns="redeemColumns" :data-source="redeemCodes" :loading="redeemLoading" :row-selection="{ selectedRowKeys: selectedCodes, onChange: onCodeSelectChange as any }" row-key="id" size="small" :scroll="{ x: 860 }">
-                    <template #bodyCell="{ column, record }">
-                      <template v-if="column.key === 'code'"><a-typography-text copyable>{{ record.code }}</a-typography-text></template>
-                      <template v-else-if="column.key === 'uses'">{{ record.usedCount }}/{{ record.maxUses }}</template>
-                      <template v-else-if="column.key === 'createdAt'">{{ new Date(record.createdAt).toLocaleString() }}</template>
-                      <template v-else-if="column.key === 'hours'">{{ formatHours(record.hours) }}</template>
-                    </template>
-                  </a-table>
-                </a-card>
-              </div>
-            </div>
-          </template>
-
-          <template #redeemGroups>
-            <div class="content-box" :style="{ maxHeight: card.height }">
-              <RedeemCodeManageCard :card="card" embedded hide-code-details />
-            </div>
-          </template>
-
           <template #plans>
             <div class="content-box" :style="{ maxHeight: card.height }">
-              <PlanManageCard :card="card" embedded />
+              <PlanManageCard :card="card" :initial-redeem-tab="initialRedeemTab" embedded />
             </div>
           </template>
 
@@ -1952,48 +1647,6 @@ div {
   overflow-y: auto;
 }
 
-// ─── 兑换码生成竖列 ───
-.gen-form-v {
-  max-width: 500px;
-}
-.gen-f {
-  margin-bottom: 12px;
-}
-.gen-row {
-  display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.gen-half {
-  flex: 1 1 160px;
-}
-.redeem-batch-result {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  margin-top: 8px;
-  max-height: 160px;
-  overflow: auto;
-}
-.gen-l {
-  font-size: 13px;
-  color: #606266;
-  margin-bottom: 5px;
-}
-
-.redeem-duration-row {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-
-.redeem-duration-hint {
-  color: var(--text-tertiary, #909399);
-  font-size: 12px;
-  white-space: nowrap;
-}
-
 @media (max-width: 768px) {
   .content-box {
     padding: 14px 12px;
@@ -2018,13 +1671,6 @@ div {
   :deep(.ant-alert) {
     border-radius: 12px !important;
     overflow: hidden;
-  }
-
-  .gen-form-v,
-  .gen-row,
-  .gen-half {
-    width: 100%;
-    max-width: 100%;
   }
 
   :deep(.ant-select),

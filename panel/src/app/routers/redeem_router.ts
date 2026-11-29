@@ -118,7 +118,7 @@ router.get("/supply/:id", async (ctx: Koa.ParameterizedContext) => {
 });
 // ─── Admin endpoints ────────────────────────────────────────────────
 
-// List all redeem codes
+// List redeem codes, optionally scoped to a plan
 router.get(
   "/codes",
   permission({ level: ROLE.ADMIN }),
@@ -126,8 +126,9 @@ router.get(
     const page = toNumber(ctx.query.page as string) ?? 1;
     // 分页上限：这里曾是唯一没有夹取 pageSize 的列表接口，
   // 传个超大 pageSize 就能让面板一次性把全部兑换码读进内存（内存放大 / DoS）。
-  const pageSize = Math.min(200, Math.max(1, toNumber(ctx.query.pageSize as string) ?? 20));
-    ctx.body = await redeemService.listCodes(page, pageSize);
+    const pageSize = Math.min(200, Math.max(1, toNumber(ctx.query.pageSize as string) ?? 20));
+    const planId = toText(ctx.query.planId)?.trim();
+    ctx.body = await redeemService.listCodes(page, pageSize, planId);
   }
 );
 
@@ -313,10 +314,10 @@ router.delete(
     const ids: string[] = ctx.request.body ?? [];
     if (!Array.isArray(ids)) throw new Error("Expected an array of code ids");
 
-    for (const id of ids) {
-      await redeemService.deleteCode(id);
-    }
-    ctx.body = true;
+    ctx.body = await execWithMutexId(REDEEM_MUTATION_LOCK, async () => {
+      for (const id of ids) await redeemService.deleteCode(id);
+      return true;
+    });
   }
 );
 
@@ -326,24 +327,13 @@ router.get(
   permission({ level: ROLE.ADMIN }),
   async (ctx: Koa.ParameterizedContext) => {
     const planId = toText(ctx.query.planId as string) ?? "";
-    const allUnused = await redeemService.getUnusedCodes();
-
-    let codes: typeof allUnused;
+    const codes = await redeemService.getUnusedCodes(planId);
     let header: string;
 
     if (planId) {
-      codes = allUnused.filter((c) => {
-        try {
-          const parsed = JSON.parse(c.config);
-          return parsed.planId === planId;
-        } catch {
-          return false;
-        }
-      });
       const plan = redeemPlanService.getPlan(planId);
       header = `MCSManager 兑换码导出 - 套餐「${plan?.name || planId}」未使用兑换码 (${codes.length}个)`;
     } else {
-      codes = allUnused;
       header = `MCSManager 兑换码导出 - 全部未使用兑换码 (${codes.length}个)`;
     }
 
@@ -452,8 +442,13 @@ router.put(
     const id = toText(ctx.request.body.id) ?? "";
     const result = redeemPlanService.updatePlan(id, {
       name: ctx.request.body.name != null ? toText(ctx.request.body.name) ?? undefined : undefined,
-      durationUnit: ctx.request.body.durationUnit != null ? toText(ctx.request.body.durationUnit) ?? undefined : undefined,
-      durationValue: ctx.request.body.durationValue != null ? toNumber(ctx.request.body.durationValue) ?? undefined : undefined,
+      // The current editor omits duration; older API clients can still update it.
+      ...(ctx.request.body.durationUnit != null && {
+        durationUnit: toText(ctx.request.body.durationUnit) ?? undefined
+      }),
+      ...(ctx.request.body.durationValue != null && {
+        durationValue: toNumber(ctx.request.body.durationValue) ?? undefined
+      }),
       productId: ctx.request.body.productId != null ? toNumber(ctx.request.body.productId) ?? undefined : undefined,
       daemonId: ctx.request.body.daemonId != null ? toText(ctx.request.body.daemonId) ?? undefined : undefined,
       image: ctx.request.body.image != null ? toText(ctx.request.body.image) ?? undefined : undefined,

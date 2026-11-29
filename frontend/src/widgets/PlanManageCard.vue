@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import type { LayoutCard } from "@/types";
+import { useDockerEnvEditDialog, usePortEditDialog, useVolumeEditDialog } from "@/components/fc";
+import { dockerPortsArray } from "@/tools/common";
+import type { LayoutCard, NodeStatus } from "@/types";
 import {
   listRedeemPlans,
   createRedeemPlan,
@@ -14,15 +16,21 @@ import { message, Modal } from "ant-design-vue";
 import { reportErrorMsg } from "@/tools/validator";
 import { computed, onMounted, ref, type ComponentPublicInstance } from "vue";
 import { ApiOutlined, DeleteOutlined, DownOutlined, EditOutlined } from "@ant-design/icons-vue";
-import { useDockerNetworkModes } from "@/hooks/useDockerNetworkModes";
 import { t } from "@/lang/i18n";
+import RedeemCodeManageCard from "./RedeemCodeManageCard.vue";
+import DockerDeploymentFields from "./redeem/DockerDeploymentFields.vue";
 
-defineProps<{ card: LayoutCard; embedded?: boolean }>();
+const props = defineProps<{
+  card: LayoutCard;
+  embedded?: boolean;
+  initialRedeemTab?: "codes" | "batches";
+}>();
 
 // ─── 套餐列表 ───
 const plans = ref<RedeemPlanItem[]>([]);
-const planNodes = ref<any[]>([]);
+const planNodes = ref<NodeStatus[]>([]);
 const plansLoading = ref(false);
+const redeemManager = ref<InstanceType<typeof RedeemCodeManageCard>>();
 const openPlanActions = ref<string>();
 let planActionTrigger: HTMLElement | null = null;
 
@@ -44,6 +52,8 @@ const closePlanActions = () => {
 };
 
 const showPlanForm = ref(false);
+const activePlanGroup = ref("basic");
+const planSaving = ref(false);
 const editingPlan = ref<RedeemPlanItem | null>(null);
 const showSupplySettings = ref(false);
 const supplyPlan = ref<RedeemPlanItem | null>(null);
@@ -52,10 +62,9 @@ const supplyTokenLoading = ref(false);
 const supplyApiEndpoint = computed(() => supplyPlan.value
   ? window.location.origin + "/api/redeem/supply/" + encodeURIComponent(supplyPlan.value.id)
   : "");
-const { networkModes, networkModesLoading, loadNetworkModes } = useDockerNetworkModes();
 
 const defaultPlanForm = () => ({
-  name: "", durationUnit: "hour", durationValue: 24,
+  name: "",
   productId: 1, daemonId: "", image: "",
   memory: 0, cpu: 0,
   networkMode: "bridge",
@@ -67,14 +76,10 @@ const defaultPlanForm = () => ({
 });
 
 const planForm = ref(defaultPlanForm());
-
-const durationUnits = [
-  { label: "小时", value: "hour" },
-  { label: "天", value: "day" },
-  { label: "月 (30天)", value: "month" },
-  { label: "年 (365天)", value: "year" },
-  { label: "永久", value: "permanent" }
-];
+const configLines = (value: string) => value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+const portEntries = computed(() => configLines(planForm.value.ports));
+const envEntries = computed(() => configLines(planForm.value.env));
+const volumeEntries = computed(() => configLines(planForm.value.extraVolumes));
 
 const suffixTypes = [
   { label: "用户哈希 (6位)", value: "userhash" },
@@ -87,20 +92,13 @@ const suffixTypes = [
 const planColumns = [
   { title: "名称", key: "name", dataIndex: "name" },
   { title: "镜像", key: "image", dataIndex: "image" },
-  { title: "时长", key: "duration" },
   { title: "操作", key: "actions" }
 ];
-
-const formatDuration = (p: RedeemPlanItem) => {
-  if (p.durationUnit === "permanent") return "永久";
-  const map: Record<string, string> = { hour: "小时", day: "天", month: "月", year: "年" };
-  return `${p.durationValue || 0} ${map[p.durationUnit] || "小时"}`;
-};
 
 const loadData = async () => {
   plansLoading.value = true;
   try {
-    const planRes = await listRedeemPlans().execute();
+    const planRes = await listRedeemPlans().execute({ forceRequest: true });
     plans.value = planRes.value ?? [];
   } catch (err: any) {
     plans.value = [];
@@ -119,18 +117,17 @@ const loadData = async () => {
 };
 
 const openNewPlan = () => {
+  activePlanGroup.value = "basic";
   editingPlan.value = null;
   planForm.value = { ...defaultPlanForm() };
-  void loadNetworkModes("", planForm.value.networkMode);
   showPlanForm.value = true;
 };
 
-const openEditPlan = async (plan: RedeemPlanItem) => {
+const openEditPlan = (plan: RedeemPlanItem) => {
+  activePlanGroup.value = "basic";
   editingPlan.value = plan;
   planForm.value = {
     name: plan.name || "",
-    durationUnit: plan.durationUnit || "hour",
-    durationValue: plan.durationValue || 24,
     productId: plan.productId || 1,
     daemonId: plan.daemonId || "",
     image: plan.image || "",
@@ -152,17 +149,37 @@ const openEditPlan = async (plan: RedeemPlanItem) => {
     note: plan.note || ""
   };
   showPlanForm.value = true;
-  await loadNetworkModes(planForm.value.daemonId, planForm.value.networkMode);
 };
 
-const handleDaemonChange = async (value: unknown): Promise<void> => {
-  const daemonId = typeof value === "string" ? value : "";
-  planForm.value.networkMode = "bridge";
-  await loadNetworkModes(daemonId, planForm.value.networkMode);
-};
+async function editPorts() {
+  const draft = planForm.value;
+  const entries = dockerPortsArray(portEntries.value).map((port) => ({ ...port, protocol: port.protocol || "tcp" }));
+  const result = await usePortEditDialog(entries);
+  draft.ports = result.map(({ host, container, protocol }) => `${host}:${container}/${protocol}`).join("\n");
+}
+
+async function editEnv() {
+  const draft = planForm.value;
+  const entries = envEntries.value.map((line) => {
+    const [label, ...value] = line.split("=");
+    return { label, value: value.join("=") };
+  });
+  const result = await useDockerEnvEditDialog(entries);
+  draft.env = result.map(({ label, value }) => `${label}=${value}`).join("\n");
+}
+
+async function editVolumes() {
+  const draft = planForm.value;
+  const entries = volumeEntries.value.map((line) => {
+    const [host, container = ""] = line.split("|");
+    return { host, container };
+  });
+  const result = await useVolumeEditDialog(entries);
+  draft.extraVolumes = result.map(({ host, container }) => `${host}|${container}`).join("\n");
+}
 
 const parseExtraVolumes = (raw: string): string[] | null => {
-  const entries = raw.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const entries = configLines(raw);
   if (entries.length > 20 || entries.some((entry) => {
     const paths = entry.split("|").map((part) => part.trim());
     return paths.length !== 2 || !paths[0] || !paths[1];
@@ -250,36 +267,51 @@ const copySupplyToken = async () => {
   }
 };
 const handleSavePlan = async () => {
+  if (planSaving.value) return;
   if (!planForm.value.name.trim()) {
     planForm.value.name = planForm.value.image.trim() || "Docker 套餐";
   }
   if (!planForm.value.image.trim()) {
-    message.warning("请填写 Docker 镜像");
+    activePlanGroup.value = "docker";
+    message.warning(t("REDEEM_ADMIN_IMAGE_REQUIRED"));
     return;
   }
   if (!planForm.value.daemonId.trim()) {
-    message.warning("请选择部署节点");
+    activePlanGroup.value = "docker";
+    message.warning(t("REDEEM_ADMIN_NODE_REQUIRED"));
     return;
   }
   if (!planForm.value.networkMode.trim()) {
+    activePlanGroup.value = "docker";
     message.warning(t("PLAN_NETWORK_MODE_REQUIRED"));
     return;
   }
   planForm.value.productId = planForm.value.productId || 1;
   const extraVolumes = parseExtraVolumes(planForm.value.extraVolumes);
-  if (extraVolumes === null) return;
-  const planData = { ...planForm.value, extraVolumes };
+  if (extraVolumes === null) {
+    activePlanGroup.value = "docker";
+    return;
+  }
+  const planData = {
+    ...planForm.value,
+    daemonId: planForm.value.daemonId.trim(),
+    image: planForm.value.image.trim(),
+    networkMode: planForm.value.networkMode.trim(),
+    extraVolumes
+  };
+  planSaving.value = true;
   try {
     if (editingPlan.value) {
-      await updateRedeemPlan().execute({ data: { id: editingPlan.value.id, ...planData } });
+      await updateRedeemPlan().execute({ data: { id: editingPlan.value.id, ...planData }, forceRequest: true });
       message.success("套餐已更新");
     } else {
-      await createRedeemPlan().execute({ data: planData });
+      await createRedeemPlan().execute({ data: planData, forceRequest: true });
       message.success("套餐已创建");
     }
     showPlanForm.value = false;
     await loadData();
   } catch (err: any) { reportErrorMsg(err); }
+  finally { planSaving.value = false; }
 };
 
 const handleDeletePlan = async (id: string) => {
@@ -291,7 +323,7 @@ const handleDeletePlan = async (id: string) => {
     cancelText: "取消",
     onOk: async () => {
       try {
-        await deleteRedeemPlans().execute({ data: [id] });
+        await deleteRedeemPlans().execute({ data: [id], forceRequest: true });
         message.success("已删除");
         await loadData();
       } catch (err: any) { reportErrorMsg(err); }
@@ -299,16 +331,25 @@ const handleDeletePlan = async (id: string) => {
   });
 };
 
-onMounted(() => { loadData(); });
+onMounted(() => {
+  void loadData();
+  const initialTab = props.initialRedeemTab;
+  if (initialTab) redeemManager.value?.openManage(undefined, initialTab);
+});
 </script>
 
 <template>
   <CardPanel :class="{ 'plan-manage-embedded': embedded }" :padding="!embedded" :full-height="!embedded">
-    <template v-if="!embedded" #title>{{ card.title || "套餐管理" }}</template>
+    <template v-if="!embedded" #title>{{ card.title || t("REDEEM_ADMIN_TITLE") }}</template>
     <template #body>
       <div class="plan-manage-card">
         <div class="plan-toolbar">
-          <a-button type="primary" class="plan-create-button" @click="openNewPlan">新建套餐</a-button>
+          <a-button class="plan-create-button" @click="redeemManager?.openManage()">
+            {{ t("REDEEM_ADMIN_ALL_CODES") }}
+          </a-button>
+          <a-button type="primary" class="plan-create-button" @click="openNewPlan">
+            {{ t("REDEEM_ADMIN_NEW_PLAN") }}
+          </a-button>
         </div>
 
         <a-table
@@ -320,14 +361,13 @@ onMounted(() => { loadData(); });
           size="small"
         >
           <template #bodyCell="{ column, record }">
-            <template v-if="column.key === 'duration'">
-              {{ formatDuration(record as RedeemPlanItem) }}
-            </template>
-            <template v-else-if="column.key === 'actions'">
+            <template v-if="column.key === 'actions'">
               <div class="plan-row-actions">
-                <a-button type="link" @click="openEditPlan(record as RedeemPlanItem)">
-                  <template #icon><EditOutlined /></template>
-                  {{ t("TXT_CODE_EDIT") }}
+                <a-button type="primary" ghost @click="redeemManager?.openGenerate(record as RedeemPlanItem)">
+                  {{ t("REDEEM_ADMIN_GENERATE") }}
+                </a-button>
+                <a-button type="link" @click="redeemManager?.openManage(record as RedeemPlanItem)">
+                  {{ t("REDEEM_ADMIN_MANAGE_CODES") }}
                 </a-button>
                 <a-dropdown
                   :open="openPlanActions === record.id"
@@ -348,6 +388,14 @@ onMounted(() => { loadData(); });
                         :ref="focusPlanActions"
                         type="text"
                         block
+                        @click="closePlanActions(); openEditPlan(record as RedeemPlanItem)"
+                      >
+                        <template #icon><EditOutlined /></template>
+                        {{ t("TXT_CODE_EDIT") }}
+                      </a-button>
+                      <a-button
+                        type="text"
+                        block
                         @click="closePlanActions(); openSupplySettings(record as RedeemPlanItem)"
                       >
                         <template #icon><ApiOutlined /></template>
@@ -365,173 +413,116 @@ onMounted(() => { loadData(); });
           </template>
         </a-table>
 
+        <RedeemCodeManageCard ref="redeemManager" :plans="plans" :nodes="planNodes" />
+
         <!-- 套餐表单弹窗 -->
         <a-modal
-          v-model:visible="showPlanForm"
-          :title="editingPlan ? '编辑套餐' : '新建套餐'"
+          v-model:open="showPlanForm"
+          :title="editingPlan ? t('REDEEM_PLAN_EDIT') : t('REDEEM_ADMIN_NEW_PLAN')"
+          :confirm-loading="planSaving"
+          :closable="!planSaving"
+          :keyboard="!planSaving"
+          :mask-closable="false"
+          :cancel-button-props="{ disabled: planSaving }"
           @ok="handleSavePlan"
           width="720px"
         >
           <a-form :model="planForm" layout="vertical">
-            <!-- 基本信息 -->
-            <a-row :gutter="16">
-              <a-col :xs="24" :sm="8">
-                <a-form-item label="套餐名称">
-                  <a-input v-model:value="planForm.name" placeholder="可选，留空用镜像名" />
+            <a-tabs v-model:active-key="activePlanGroup" :destroy-inactive-tab-pane="true">
+              <a-tab-pane key="basic" :tab="t('REDEEM_PLAN_GROUP_BASIC')">
+                <a-form-item :label="t('REDEEM_PLAN_NAME')">
+                  <a-input v-model:value="planForm.name" :placeholder="t('REDEEM_PLAN_NAME_PLACEHOLDER')" />
                 </a-form-item>
-              </a-col>
-              <a-col :xs="24" :sm="8">
-                <a-form-item label="时长单位">
-                  <a-select v-model:value="planForm.durationUnit" :options="durationUnits" />
+                <a-form-item :label="t('REDEEM_ADMIN_NOTE')">
+                  <a-input v-model:value="planForm.note" />
                 </a-form-item>
-              </a-col>
-              <a-col :xs="24" :sm="8" v-if="planForm.durationUnit !== 'permanent'">
-                <a-form-item label="时长数值">
-                  <a-input-number v-model:value="planForm.durationValue" :min="1" :max="9999" style="width: 100%" />
-                </a-form-item>
-              </a-col>
-            </a-row>
+                <a-row :gutter="16">
+                  <a-col :xs="24" :sm="8">
+                    <a-form-item label="内存 (MB)">
+                      <a-input-number v-model:value="planForm.memory" :min="0" :step="256" style="width: 100%" placeholder="例如 2048" />
+                    </a-form-item>
+                  </a-col>
+                  <a-col :xs="24" :sm="8">
+                    <a-form-item label="CPU">
+                      <a-input-number v-model:value="planForm.cpu" :min="0" :max="100" style="width: 100%" placeholder="例如 2" />
+                    </a-form-item>
+                  </a-col>
+                  <a-col :xs="24" :sm="8">
+                    <a-form-item label="磁盘上限 (MB)">
+                      <a-input-number v-model:value="planForm.maxSpace" :min="0" :step="1024" style="width: 100%" placeholder="0=不限制" />
+                    </a-form-item>
+                  </a-col>
+                </a-row>
+              </a-tab-pane>
+              <a-tab-pane key="docker" :tab="t('REDEEM_PLAN_GROUP_DOCKER')">
+                <DockerDeploymentFields
+                  v-if="showPlanForm"
+                  v-model:daemon-id="planForm.daemonId"
+                  v-model:image="planForm.image"
+                  v-model:network-mode="planForm.networkMode"
+                  :nodes="planNodes"
+                />
 
-            <!-- 资源 -->
-            <a-row :gutter="16">
-              <a-col :xs="24" :sm="8">
-                <a-form-item label="内存 (MB)">
-                  <a-input-number v-model:value="planForm.memory" :min="0" :step="256" style="width: 100%" placeholder="例如 2048" />
+                <a-form-item :label="t('TXT_CODE_8c17acf8')">
+                  <a-space wrap>
+                    <a-switch v-model:checked="planForm.portsEnabled" :aria-label="t('TXT_CODE_8c17acf8')" />
+                    <a-button :disabled="!planForm.portsEnabled" @click="editPorts">
+                      {{ t("TXT_CODE_EDIT") }}
+                    </a-button>
+                    <a-tag v-for="(entry, index) in portEntries" :key="index">{{ entry }}</a-tag>
+                  </a-space>
                 </a-form-item>
-              </a-col>
-              <a-col :xs="24" :sm="8">
-                <a-form-item label="CPU">
-                  <a-input-number v-model:value="planForm.cpu" :min="0" :max="100" style="width: 100%" placeholder="例如 2" />
+
+                <a-form-item :label="t('TXT_CODE_90a9d317')">
+                  <a-space wrap>
+                    <a-switch v-model:checked="planForm.envEnabled" :aria-label="t('TXT_CODE_90a9d317')" />
+                    <a-button :disabled="!planForm.envEnabled" @click="editEnv">
+                      {{ t("TXT_CODE_EDIT") }}
+                    </a-button>
+                    <a-tag v-for="(entry, index) in envEntries" :key="index">{{ entry }}</a-tag>
+                  </a-space>
                 </a-form-item>
-              </a-col>
-              <a-col :xs="24" :sm="8">
-                <a-form-item label="磁盘上限 (MB)">
-                  <a-input-number v-model:value="planForm.maxSpace" :min="0" :step="1024" style="width: 100%" placeholder="0=不限制" />
+
+                <a-form-item :label="t('TXT_CODE_820ebc92')">
+                  <a-space wrap>
+                    <a-button @click="editVolumes">{{ t("TXT_CODE_EDIT") }}</a-button>
+                    <a-tag v-for="(entry, index) in volumeEntries" :key="index">{{ entry }}</a-tag>
+                  </a-space>
                 </a-form-item>
-              </a-col>
-            </a-row>
-
-            <!-- Docker 镜像 + 节点 -->
-            <a-row :gutter="16">
-              <a-col :xs="24" :sm="12">
-                <a-form-item label="Docker 镜像" required>
-                  <a-input v-model:value="planForm.image" placeholder="例如：itzg/minecraft-server" />
+              </a-tab-pane>
+              <a-tab-pane key="runtime" :tab="t('REDEEM_PLAN_GROUP_RUNTIME')">
+                <a-form-item label="自定义启动命令">
+                  <a-input v-model:value="planForm.startupCmd" placeholder="留空使用镜像默认命令" />
                 </a-form-item>
-              </a-col>
-              <a-col :xs="24" :sm="12">
-                <a-form-item label="部署节点" required>
-                  <a-select
-                    v-model:value="planForm.daemonId"
-                    placeholder="请选择节点"
-                    style="width: 100%"
-                    @change="handleDaemonChange"
-                  >
-                    <a-select-option v-for="n in planNodes" :key="n.uuid" :value="n.uuid">
-                      {{ n.remarks || n.ip || n.uuid }}
-                    </a-select-option>
-                  </a-select>
+                <a-form-item label="停止命令">
+                  <a-input v-model:value="planForm.stopCmd" placeholder="留空使用镜像默认" />
                 </a-form-item>
-              </a-col>
-            </a-row>
-
-            <a-form-item :label="t('PLAN_NETWORK_MODE')" required>
-              <a-select
-                v-model:value="planForm.networkMode"
-                :disabled="!planForm.daemonId"
-                :loading="networkModesLoading"
-                :placeholder="t('PLAN_NETWORK_MODE_PLACEHOLDER')"
-                style="width: 100%"
-                @focus="loadNetworkModes(planForm.daemonId, planForm.networkMode)"
-              >
-                <a-select-option v-for="mode in networkModes" :key="mode" :value="mode">
-                  {{ mode }}
-                </a-select-option>
-              </a-select>
-              <a-typography-text type="secondary">
-                {{ t("PLAN_NETWORK_MODE_HINT") }}
-              </a-typography-text>
-            </a-form-item>
-
-            <!-- 端口映射（开关 + 内容） -->
-            <a-form-item>
-              <template #label>
-                <a-space>
-                  端口映射
-                  <a-switch v-model:checked="planForm.portsEnabled" size="small" />
-                </a-space>
-              </template>
-              <a-textarea
-                v-if="planForm.portsEnabled"
-                v-model:value="planForm.ports"
-                placeholder="25565:25565/tcp"
-                :rows="2"
-              />
-            </a-form-item>
-
-            <!-- 环境变量（开关 + 内容） -->
-            <a-form-item>
-              <template #label>
-                <a-space>
-                  环境变量
-                  <a-switch v-model:checked="planForm.envEnabled" size="small" />
-                </a-space>
-              </template>
-              <a-textarea
-                v-if="planForm.envEnabled"
-                v-model:value="planForm.env"
-                placeholder="EULA=TRUE&#10;VERSION=1.21"
-                :rows="3"
-              />
-            </a-form-item>
-
-            <a-form-item label="额外挂载目录（每行一条）">
-              <a-textarea
-                v-model:value="planForm.extraVolumes"
-                placeholder="/srv/shared|/data/shared&#10;/srv/config|/config"
-                :rows="3"
-              />
-              <a-typography-text type="secondary">
-                主机路径|容器路径。主机路径位于所选部署节点；留空则不添加额外挂载。
-              </a-typography-text>
-            </a-form-item>
-
-            <!-- 启动/停止/工作目录 -->
-            <a-form-item label="自定义启动命令">
-              <a-input v-model:value="planForm.startupCmd" placeholder="留空使用镜像默认命令" />
-            </a-form-item>
-            <a-form-item label="停止命令">
-              <a-input v-model:value="planForm.stopCmd" placeholder="留空使用镜像默认" />
-            </a-form-item>
-            <a-form-item label="工作目录">
-              <a-input v-model:value="planForm.cwd" placeholder="容器内工作目录" />
-            </a-form-item>
-
-            <!-- 实例命名 -->
-            <a-divider>实例命名规则</a-divider>
-            <a-row :gutter="16">
-              <a-col :xs="24" :sm="12">
-                <a-form-item label="名称前缀">
-                  <a-input v-model:value="planForm.namePrefix" placeholder="例如：MC-" />
+                <a-form-item label="工作目录">
+                  <a-input v-model:value="planForm.cwd" placeholder="容器内工作目录" />
                 </a-form-item>
-              </a-col>
-              <a-col :xs="24" :sm="12">
-                <a-form-item label="后缀类型">
-                  <a-select v-model:value="planForm.nameSuffixType" :options="suffixTypes" />
+              </a-tab-pane>
+              <a-tab-pane key="naming" :tab="t('REDEEM_PLAN_GROUP_NAMING')">
+                <a-row :gutter="16">
+                  <a-col :xs="24" :sm="12">
+                    <a-form-item label="名称前缀">
+                      <a-input v-model:value="planForm.namePrefix" placeholder="例如：MC-" />
+                    </a-form-item>
+                  </a-col>
+                  <a-col :xs="24" :sm="12">
+                    <a-form-item label="后缀类型">
+                      <a-select v-model:value="planForm.nameSuffixType" :options="suffixTypes" />
+                    </a-form-item>
+                  </a-col>
+                </a-row>
+                <a-form-item v-if="planForm.nameSuffixType === 'custom'" label="自定义后缀文本">
+                  <a-input v-model:value="planForm.nameSuffixValue" placeholder="输入自定义后缀" />
                 </a-form-item>
-              </a-col>
-            </a-row>
-            <a-form-item v-if="planForm.nameSuffixType === 'custom'" label="自定义后缀文本">
-              <a-input v-model:value="planForm.nameSuffixValue" placeholder="输入自定义后缀" />
-            </a-form-item>
-            <a-typography-paragraph type="secondary" style="font-size: 12px;">
-              预览：<strong>{{ planForm.namePrefix || '无前缀' }} + {{ suffixTypes.find(s=>s.value===planForm.nameSuffixType)?.label || planForm.nameSuffixType }}</strong>
-              — 下次兑换时生效
-            </a-typography-paragraph>
-
-            <!-- 备注 -->
-            <a-form-item label="管理员备注">
-              <a-input v-model:value="planForm.note" placeholder="管理员备注" />
-            </a-form-item>
+                <a-typography-paragraph type="secondary" style="font-size: 12px;">
+                  预览：<strong>{{ planForm.namePrefix || '无前缀' }} + {{ suffixTypes.find(s=>s.value===planForm.nameSuffixType)?.label || planForm.nameSuffixType }}</strong>
+                  — 下次兑换时生效
+                </a-typography-paragraph>
+              </a-tab-pane>
+            </a-tabs>
           </a-form>
         </a-modal>
 
@@ -601,6 +592,8 @@ onMounted(() => { loadData(); });
 .plan-toolbar {
   display: flex;
   justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-bottom: 16px;
 }
 

@@ -111,7 +111,7 @@ export interface RedeemBatchItem {
 
 export const listRedeemCodes = useDefineApi<
   {
-    params: { page?: number; pageSize?: number };
+    params: { page?: number; pageSize?: number; planId?: string };
   },
   { total: number; page: number; pageSize: number; maxPage: number; data: RedeemCodeItem[] }
 >({
@@ -150,12 +150,12 @@ export const deleteRedeemCodes = useDefineApi<
   method: "DELETE"
 });
 
-export const listRedeemBatches = useDefineApi<void, RedeemBatchItem[]>({
+export const listRedeemBatches = useDefineApi<unknown, RedeemBatchItem[]>({
   url: "/api/redeem/batches",
   method: "GET"
 });
 
-export const deleteRedeemBatch = (id: string) => useDefineApi<void, { deletedCount: number }>({
+export const deleteRedeemBatch = (id: string) => useDefineApi<unknown, { deletedCount: number }>({
   url: `/api/redeem/batches/${encodeURIComponent(id)}`,
   method: "DELETE"
 });
@@ -192,7 +192,7 @@ export interface RedeemPlanItem {
 }
 
 export const listRedeemPlans = useDefineApi<
-  void,
+  unknown,
   RedeemPlanItem[]
 >({
   url: "/api/redeem/plans",

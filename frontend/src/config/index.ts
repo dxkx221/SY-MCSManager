@@ -36,7 +36,6 @@ import Page404 from "@/widgets/Page404.vue";
 import DataOverview from "@/widgets/PanelOverview.vue";
 import QuickStart from "@/widgets/QuickStart.vue";
 import RedeemCard from "@/widgets/RedeemCard.vue";
-import RedeemCodeManageCard from "@/widgets/RedeemCodeManageCard.vue";
 import PlanManageCard from "@/widgets/PlanManageCard.vue";
 import MailConfigCard from "@/widgets/MailConfigCard.vue";
 const RequestChart = defineAsyncComponent(() => import("@/widgets/RequestChart.vue"));
@@ -67,7 +66,7 @@ export const LAYOUT_CARD_TYPES: { [key: string]: any } = {
   StatusBlock,
   QuickStart,
   RedeemCard,
-  RedeemCodeManageCard,
+  RedeemCodeManageCard: PlanManageCard,
   PlanManageCard,
   MailConfigCard,
   NodeOverview,
@@ -264,21 +263,10 @@ export function getLayoutCardPool() {
       id: getRandomId(),
       permission: ROLE.ADMIN,
       meta: {},
-      type: "RedeemCodeManageCard",
-      title: "兑换码管理",
-      width: 8,
-      description: "生成、查看、删除兑换码",
-      height: LayoutCardHeight.AUTO,
-      category: NEW_CARD_TYPE.MANAGE
-    },
-    {
-      id: getRandomId(),
-      permission: ROLE.ADMIN,
-      meta: {},
       type: "PlanManageCard",
-      title: "套餐管理",
+      title: t("REDEEM_ADMIN_TITLE"),
       width: 8,
-      description: "管理实例套餐模板：镜像、资源、时长等",
+      description: t("REDEEM_ADMIN_DESCRIPTION"),
       height: LayoutCardHeight.AUTO,
       category: NEW_CARD_TYPE.MANAGE
     },

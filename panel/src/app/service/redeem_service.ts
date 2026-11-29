@@ -329,9 +329,21 @@ class RedeemService {
     return info;
   }
 
-  /** List all redeem codes. */
-  async listCodes(page: number = 1, pageSize: number = 20) {
-    const sorted = (await this.listAll()).sort((a, b) => b.createdAt - a.createdAt);
+  private matchesPlan(code: RedeemCode, planId: string): boolean {
+    if (code.planId) return code.planId === planId;
+    try {
+      return JSON.parse(code.config)?.planId === planId;
+    } catch {
+      return false;
+    }
+  }
+
+  /** List redeem codes, optionally scoped to a plan. */
+  async listCodes(page: number = 1, pageSize: number = 20, planId?: string) {
+    const codes = await this.listAll();
+    const sorted = codes
+      .filter((code) => !planId || this.matchesPlan(code, planId))
+      .sort((a, b) => b.createdAt - a.createdAt);
     const total = sorted.length;
     const maxPage = Math.max(1, Math.ceil(total / pageSize));
     const start = (page - 1) * pageSize;
@@ -340,8 +352,10 @@ class RedeemService {
   }
 
   /** Get codes that have never been used and are safe to sell as new cards. */
-  async getUnusedCodes(): Promise<RedeemCode[]> {
-    return (await this.listAll()).filter((c) => c.usedCount === 0);
+  async getUnusedCodes(planId?: string): Promise<RedeemCode[]> {
+    return (await this.listAll()).filter(
+      (code) => code.usedCount === 0 && (!planId || this.matchesPlan(code, planId))
+    );
   }
 
   async listBatches(): Promise<RedeemBatchInfo[]> {
