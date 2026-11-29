@@ -33,9 +33,9 @@ import {
   UserOutlined
 } from "@ant-design/icons-vue";
 import { message, Modal } from "ant-design-vue";
-import _ from "lodash";
 import prettyBytes, { type Options as PrettyOptions } from "pretty-bytes";
 import { computed, ref } from "vue";
+import isEqual from "lodash/isEqual";
 
 const props = defineProps<{
   card: LayoutCard;
@@ -57,13 +57,22 @@ const canRestart = permissions.can("instance.restart");
 const canKill = permissions.can("instance.kill");
 const canConfig = permissions.can("instance.config");
 
+// 列表页传进来的对象有可能只有 instanceUuid / status，没有 config 与 info。
+// 以前只要 targetInstanceInfo 存在就不发请求，于是卡片会一直空着：
+// 标题没有实例名，下面也没有任何数字。现在按“有没有 config + info”判断，
+// 缺详情就自己补一次 detail 请求。
+const passedDetailUsable = !!props.targetInstanceInfo?.config && props.targetInstanceInfo.info != null;
+
 const { statusText, isRunning, isStopped, instanceTypeText, instanceInfo, isStarting } =
   useInstanceInfo({
-    instanceId: props.targetInstanceInfo ? undefined : instanceId,
-    daemonId: props.targetInstanceInfo ? undefined : daemonId,
+    instanceId: passedDetailUsable ? undefined : instanceId,
+    daemonId: passedDetailUsable ? undefined : daemonId,
     autoRefresh: props.targetInstanceInfo ? false : true,
-    instanceInfo: props.targetInstanceInfo ? ref(props.targetInstanceInfo) : undefined
+    instanceInfo: passedDetailUsable ? ref(props.targetInstanceInfo!) : undefined
   });
+
+/** 详情还没到手：卡片先出骨架，不要留一张空白卡 */
+const isPending = computed(() => !instanceInfo.value?.config);
 
 const operationConfig = {
   params: {
@@ -247,7 +256,7 @@ const instanceOperations = computed(() =>
         if (instanceId && daemonId) {
           const tags = instanceInfo.value?.config.tag || [];
           const newTags = await openInstanceTagsEditor(instanceId, daemonId, tags);
-          if (!_.isEqual(newTags, tags)) refreshList();
+          if (!isEqual(newTags, tags)) refreshList();
         }
       },
       disabled: containerState.isDesignMode,
@@ -292,11 +301,18 @@ const instanceOperations = computed(() =>
 <template>
   <CardPanel style="width: 100%; height: 100%; position: relative">
     <template #title>
-      {{ instanceInfo?.config.nickname }}
+      <span v-if="instanceInfo?.config?.nickname">{{ instanceInfo.config.nickname }}</span>
+      <span v-else class="sk-bar sk-title" />
     </template>
     <template #operator> </template>
     <template #body>
-      <div class="instance-card-body">
+      <div v-if="isPending" class="instance-card-body">
+        <div class="sk-bar sk-tag" />
+        <div class="sk-bar sk-line" style="width: 82%" />
+        <div class="sk-bar sk-line" style="width: 64%" />
+        <div class="sk-bar sk-line" style="width: 74%" />
+      </div>
+      <div v-else class="instance-card-body">
         <a-typography-paragraph>
           <div class="mb-8 flex" style="flex-wrap: wrap; gap: 8px">
             <a-tag
@@ -337,38 +353,47 @@ const instanceOperations = computed(() =>
             <span class="title">{{ t("TXT_CODE_fa920c0") }}:</span>
             <span> {{ parseTimestamp(instanceInfo?.config.endTime) }}</span>
           </div>
-          <div
-            v-if="instanceInfo?.info.memoryUsage && instanceInfo?.config?.processType !== 'docker'"
-            class="instance-info-line"
-          >
+          <div v-if="instanceInfo?.config?.processType !== 'docker'" class="instance-info-line">
             <span class="title">{{ t("TXT_CODE_593ee330") }}:</span>
             <span class="value">
               {{
-                formatMemoryUsage(instanceInfo?.info.memoryUsage, instanceInfo?.info.memoryLimit)
+                instanceInfo?.info?.memoryUsage != null
+                  ? formatMemoryUsage(instanceInfo.info.memoryUsage, instanceInfo.info.memoryLimit)
+                  : "--"
               }}
             </span>
           </div>
           <template v-if="instanceInfo?.config?.processType === 'docker'">
-            <div v-if="instanceInfo?.info.cpuUsage != null" class="instance-info-line">
+            <div class="instance-info-line">
               <span class="title">{{ t("TXT_CODE_b862a158") }}:</span>
-              <span class="value">{{ parseInt(String(instanceInfo?.info.cpuUsage)) }}%</span>
-            </div>
-            <div v-if="instanceInfo?.info.memoryUsage != null" class="instance-info-line">
-              <span class="title">{{ t("TXT_CODE_593ee330") }}:</span>
               <span class="value">
                 {{
-                  formatMemoryUsage(instanceInfo?.info.memoryUsage, instanceInfo?.info.memoryLimit)
+                  instanceInfo?.info?.cpuUsage != null
+                    ? parseInt(String(instanceInfo.info.cpuUsage)) + "%"
+                    : "--"
                 }}
               </span>
             </div>
-            <div v-if="instanceInfo?.info.storageUsage != null" class="instance-info-line">
+            <div class="instance-info-line">
+              <span class="title">{{ t("TXT_CODE_593ee330") }}:</span>
+              <span class="value">
+                {{
+                  instanceInfo?.info?.memoryUsage != null
+                    ? formatMemoryUsage(instanceInfo.info.memoryUsage, instanceInfo.info.memoryLimit)
+                    : "--"
+                }}
+              </span>
+            </div>
+            <div class="instance-info-line">
               <span class="title">{{ t("TXT_CODE_DISK_USAGE") }}:</span>
               <span class="value">
                 {{
-                  formatStorageUsage(
-                    instanceInfo?.info.storageUsage,
-                    instanceInfo?.info.storageLimit
-                  )
+                  instanceInfo?.info?.storageUsage != null
+                    ? formatStorageUsage(
+                        instanceInfo.info.storageUsage,
+                        instanceInfo.info.storageLimit
+                      )
+                    : "--"
                 }}
               </span>
             </div>
@@ -399,6 +424,7 @@ const instanceOperations = computed(() =>
             <a-tooltip v-else :title="item.title">
               <a-button
                 size="small"
+                :aria-label="item.title"
                 :loading="item.loading"
                 :disabled="item.disabled"
                 :danger="item.danger"
@@ -438,6 +464,43 @@ const instanceOperations = computed(() =>
   justify-content: space-between;
   min-width: 0;
   height: 100%;
+}
+
+/* 详情未就绪时的骨架，避免出现“空白卡片” */
+.sk-bar {
+  display: block;
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    rgba(120, 140, 155, 0.1),
+    rgba(120, 140, 155, 0.24),
+    rgba(120, 140, 155, 0.1)
+  );
+  background-size: 200% 100%;
+  animation: sk-shimmer 1.1s ease-in-out infinite;
+}
+
+.sk-title {
+  width: 108px;
+  height: 14px;
+}
+.sk-tag {
+  width: 58px;
+  height: 20px;
+  margin-bottom: 12px;
+}
+.sk-line {
+  height: 12px;
+  margin-bottom: 10px;
+}
+
+@keyframes sk-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
 }
 
 .instance-info-line {
@@ -500,11 +563,36 @@ const instanceOperations = computed(() =>
   .instance-info-line {
     font-size: 12px;
   }
+}
+
+/*
+ * 手机端操作区重排。
+ * 原来是 28x28 的小图标按钮靠 a-space 自动换行：一屏六七个目标又小又参差不齐，
+ * 手指很容易点错（这也是"挤"的主因之一）。
+ * 现在窄屏改成等宽网格，每个按钮撑满一格并保证 40px 触控高度；
+ * 分隔符在网格里没有意义，直接隐藏。
+ */
+@media (max-width: 640px) {
+  .instance-card-actions {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fit, minmax(40px, 1fr));
+    gap: 6px;
+    width: 100%;
+  }
+
+  .instance-card-actions :deep(.ant-space-item) {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .instance-card-actions :deep(.ant-divider) {
+    display: none;
+  }
 
   .instance-card-actions :deep(.ant-btn) {
-    width: 30px;
-    min-width: 30px;
-    height: 30px;
+    width: 100%;
+    min-width: 40px;
+    height: 40px;
   }
 }
 </style>

@@ -23,11 +23,11 @@ import type { FormInstance } from "ant-design-vue";
 import { message } from "ant-design-vue";
 import type { Rule } from "ant-design-vue/es/form";
 import { Dayjs } from "dayjs";
-import _ from "lodash";
 import { computed, defineComponent, ref, unref } from "vue";
 import { GLOBAL_INSTANCE_NAME } from "../../../config/const";
 import { dayjsToTimestamp, timestampToDayjs } from "../../../tools/time";
 import DockerImageSelect from "./components/DockerImageSelect.vue";
+import cloneDeep from "lodash/cloneDeep";
 
 interface FormDetail extends InstanceDetail {
   dayjsEndTime?: Dayjs;
@@ -90,7 +90,7 @@ const { isPhone } = useScreen();
 const formRef = ref<FormInstance>();
 const formData = ref<CombinedFormData>({
   instance: {},
-  template: _.cloneDeep(defaultQuickStartPackages)
+  template: cloneDeep(defaultQuickStartPackages)
 });
 
 const formRules = computed<Record<string, any>>(() => ({
@@ -290,9 +290,9 @@ const loadNetworkModes = async () => {
 
 const openDialog = async ({ item, i }: { item?: QuickStartPackages; i?: number } = {}) => {
   if (item) {
-    formData.value.template = _.cloneDeep(item);
+    formData.value.template = cloneDeep(item);
     if (!formData.value.template.setupInfo?.docker)
-      formData.value.template.setupInfo!.docker = _.cloneDeep(
+      formData.value.template.setupInfo!.docker = cloneDeep(
         defaultQuickStartPackages.setupInfo!.docker
       );
     isEditMode.value = true;
@@ -301,7 +301,7 @@ const openDialog = async ({ item, i }: { item?: QuickStartPackages; i?: number }
     formType.value = "template";
     activeKey.value = TabSettings.Template;
   } else if (Number(i) < 0) {
-    formData.value.template = _.cloneDeep(defaultQuickStartPackages);
+    formData.value.template = cloneDeep(defaultQuickStartPackages);
     formData.value.template.language = isCN() ? "zh_cn" : "en_us";
     isEditMode.value = false;
 
@@ -318,11 +318,11 @@ const submit = async () => {
   try {
     if (isTemplateMode.value) {
       await formRef.value?.validate();
-      emit("save-template", _.cloneDeep(formData.value.template), templateIndex.value);
+      emit("save-template", cloneDeep(formData.value.template), templateIndex.value);
       open.value = false;
       message.success(isEditMode.value ? t("TXT_CODE_a7907771") : t("TXT_CODE_d28c05df"));
       formRef.value?.resetFields();
-      formData.value.template = _.cloneDeep(defaultQuickStartPackages);
+      formData.value.template = cloneDeep(defaultQuickStartPackages);
       return;
     } else {
       await formRef.value?.validate();
@@ -345,7 +345,7 @@ const submit = async () => {
 };
 
 const encodeFormData = () => {
-  const postData = _.cloneDeep(unref(formData.value.instance));
+  const postData = cloneDeep(unref(formData.value.instance));
   if (postData?.config) {
     postData.config.endTime = dayjsToTimestamp(postData.dayjsEndTime);
     postData.config.docker.networkAliases = postData?.networkAliasesText

@@ -11,7 +11,7 @@ const props = defineProps<{
   card: LayoutCard;
 }>();
 
-const { execute, state } = userInfoApi();
+const { execute, state, isLoading } = userInfoApi();
 
 const getInstanceList = async () => {
   await execute({
@@ -26,7 +26,7 @@ const { getMetaValue } = useLayoutCardTools(props.card);
 const type = getMetaValue<string>("type");
 
 const computedStatusList = computed(() => {
-  if (!state.value) return [];
+  if (!state.value?.instances) return [];
 
   return [
     {
@@ -64,9 +64,12 @@ onMounted(() => {
     <template #title>{{ card.title }}</template>
     <template #body>
       <a-typography-text class="color-info">
-        {{ realStatus?.title }}
+        {{ realStatus?.title || (isLoading ? "" : "--") }}
       </a-typography-text>
-      <div class="value">{{ realStatus?.value }}</div>
+      <div class="value">
+        <span v-if="isLoading" class="sk-bar" />
+        <template v-else>{{ realStatus?.value ?? "--" }}</template>
+      </div>
     </template>
   </CardPanel>
 </template>
@@ -77,6 +80,33 @@ onMounted(() => {
     font-weight: 800;
     font-size: var(--font-h1);
     margin-top: 4px;
+    min-height: 1.2em;
+  }
+
+  /* 数据未就绪时的占位条，避免数字位置一片空白 */
+  .sk-bar {
+    display: inline-block;
+    vertical-align: middle;
+    width: 56px;
+    height: 26px;
+    border-radius: 6px;
+    background: linear-gradient(
+      90deg,
+      rgba(120, 140, 155, 0.1),
+      rgba(120, 140, 155, 0.24),
+      rgba(120, 140, 155, 0.1)
+    );
+    background-size: 200% 100%;
+    animation: sk-shimmer 1.1s ease-in-out infinite;
+  }
+}
+
+@keyframes sk-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
   }
 }
 </style>

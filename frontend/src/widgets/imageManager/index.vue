@@ -81,13 +81,21 @@ const showDetail = (info: ImageInfo) => {
     closable: true,
     content: [
       h("p", t("TXT_CODE_bbd7d448")),
-      h("pre", {
-        innerHTML: JSON.stringify(info, null, 4),
-        style: {
-          maxHeight: "460px",
-          overflow: "auto"
-        }
-      })
+      // 注意：这里必须是文本子节点，不能用 innerHTML。
+      // 旧写法 h("pre", { innerHTML: JSON.stringify(info) }) 会把镜像信息
+      // （repository / tag / labels 等可由镜像名影响）当成 HTML 解析，
+      // 一个名为 `<img src=x onerror=...>` 的镜像即可在查看详情的会话里
+      // 执行脚本 —— 典型存储型 XSS。改用文本节点后由 Vue 自动转义。
+      h(
+        "pre",
+        {
+          style: {
+            maxHeight: "460px",
+            overflow: "auto"
+          }
+        },
+        JSON.stringify(info, null, 4)
+      )
     ],
     title: t("TXT_CODE_9d820cb4"),
     width: 500

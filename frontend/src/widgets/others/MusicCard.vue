@@ -3,7 +3,6 @@
 import { useUploadFileDialog } from "@/components/fc";
 import { useLayoutCardTools } from "@/hooks/useCardTools";
 import { t } from "@/lang/i18n";
-import { useAppConfigStore } from "@/stores/useAppConfigStore";
 import { useAppToolsStore } from "@/stores/useAppToolsStore";
 import { getRandomId } from "@/tools/randId";
 import type { LayoutCard } from "@/types";
@@ -12,8 +11,6 @@ import { Empty, message } from "ant-design-vue";
 import dayjs from "dayjs";
 import { h, onMounted, ref } from "vue";
 import WaveSurfer from "wavesurfer.js";
-
-const { isDarkTheme } = useAppConfigStore();
 
 const prop = defineProps<{
   card: LayoutCard;
@@ -86,8 +83,8 @@ onMounted(() => {
   if (time) {
     wavesurfer = WaveSurfer.create({
       container: time || "",
-      waveColor: isDarkTheme.value ? "#707070" : "#7a7a7a",
-      progressColor: isDarkTheme.value ? "#bababa" : "#000",
+      waveColor: "#7a7a7a",
+      progressColor: "#000",
       cursorColor: "#8f8f8f",
       url: musicUrl.value,
       height: 50,

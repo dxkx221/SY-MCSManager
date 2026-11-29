@@ -110,7 +110,14 @@ export default class SystemConfig {
   // Shared
   ssoClientId = "";
   ssoClientSecret = "";
+  // SSO 回调地址。**这是唯一完全可信的来源**：一旦配置，登录流程只用它，
+  // 不再从请求头推导（见 sso_service.getCallbackUrl 的注释）。
   ssoCallbackUrl = "";
+  // 多前端场景下允许作为 SSO 回调主机名的白名单（逗号分隔，形如
+  // "mcsm.example.com,mcsm2.example.com:8443"）。
+  // 只有在 reverseProxyMode 打开且 Host 命中该名单时，才采信
+  // X-Forwarded-Host / Host 来拼回调地址；否则一律拒绝并要求显式配置。
+  ssoAllowedRedirectHosts = "";
 
   // SMTP email configuration for registration verification
   smtpEnabled = false;

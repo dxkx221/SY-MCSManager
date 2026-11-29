@@ -1,13 +1,13 @@
 import { apiService, type RequestConfig } from "@/services/apiService";
 import { useAsyncState } from "@vueuse/core";
-import _ from "lodash";
+import cloneDeep from "lodash/cloneDeep";
 
 export function executeRequest<T>(config: RequestConfig) {
   if (!config) throw new Error("AxiosRequestConfig is undefined!");
 
   return useAsyncState<T | undefined, RequestConfig[]>(
     async (moreConfig: RequestConfig = {}) => {
-      config = _.cloneDeep(Object.assign({}, config, moreConfig));
+      config = cloneDeep(Object.assign({}, config, moreConfig));
       return await apiService.subscribe<T>(config);
     },
     undefined,

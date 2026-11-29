@@ -150,11 +150,6 @@ img {
   object-fit: cover;
   aspect-ratio: 16/9;
 }
-.app-dark-theme {
-  img {
-    filter: brightness(0.7);
-  }
-}
 .mask {
   position: absolute;
   z-index: 1;

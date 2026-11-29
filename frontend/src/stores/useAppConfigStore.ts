@@ -1,15 +1,13 @@
 /* eslint-disable no-unused-vars */
 import logo from "@/assets/logo.png";
 import { getCurrentLang, setLanguage } from "@/lang/i18n";
-import { AppTheme, THEME_KEY } from "@/types/const";
-import { createGlobalState, useBreakpoints, useLocalStorage, usePreferredDark } from "@vueuse/core";
+import { createGlobalState, useBreakpoints } from "@vueuse/core";
 import { theme as antTheme } from "ant-design-vue";
 import type { ThemeConfig } from "ant-design-vue/es/config-provider/context";
-import { computed, reactive, ref, watch } from "vue";
+import { computed, reactive, ref } from "vue";
 import { useLayoutConfigStore } from "./useLayoutConfig";
 
 export const useAppConfigStore = createGlobalState(() => {
-  const isPreferredDark = usePreferredDark();
   const { getSettingsConfig } = useLayoutConfigStore();
 
   const theme: ThemeConfig = reactive({
@@ -31,10 +29,6 @@ export const useAppConfigStore = createGlobalState(() => {
   });
 
   const logoImage = computed(() => appConfig.logoImage);
-
-  const currentTheme = useLocalStorage<AppTheme>(THEME_KEY, AppTheme.LIGHT);
-
-  const isDarkTheme = computed(() => false);
 
   const hasBgImage = ref(false);
 
@@ -82,7 +76,6 @@ export const useAppConfigStore = createGlobalState(() => {
       body.style.backgroundPosition = "center";
       body.style.backgroundRepeat = "no-repeat";
       body.style.backgroundImage = `linear-gradient(135deg, rgba(255,244,252,0.32), rgba(236,248,255,0.24) 48%, rgba(247,241,255,0.3) 100%), url(${url})`;
-      body.classList.remove("app-dark-extend-theme");
       body.classList.add("app-light-extend-theme");
 
       hasBgImage.value = true;
@@ -104,34 +97,9 @@ export const useAppConfigStore = createGlobalState(() => {
       colorBgContainer: "#FAFDFF"
     };
     document.body.classList.add("app-light-theme");
-    document.body.classList.remove("app-dark-theme");
-    document.body.classList.remove("app-dark-extend-theme");
   };
-
-  const setDark = () => {
-    theme.algorithm = antTheme.darkAlgorithm;
-    theme.token = {
-      ...theme.token,
-      colorPrimary: "#A996D6",
-      colorInfo: "#AEB6D0",
-      colorLink: "#B8A7E1",
-      colorLinkHover: "#C9BAEC",
-      colorLinkActive: "#8E7BBE",
-      colorText: "rgba(239,243,250,0.9)",
-      colorTextSecondary: "rgba(206,216,226,0.74)",
-      colorTextTertiary: "rgba(174,186,196,0.62)",
-      colorBorder: "rgba(226,232,255,0.16)",
-      colorBgContainer: "rgba(18,22,38,0.72)",
-      colorBgElevated: "rgba(18,23,34,0.94)"
-    };
-    document.body.classList.add("app-dark-theme");
-    document.body.classList.remove("app-light-theme");
-  };
-
-  const resetTheme = () => (currentTheme.value = AppTheme.LIGHT);
 
   const initAppTheme = async () => {
-    currentTheme.value = AppTheme.LIGHT;
     setLight();
 
     const frontendSettings = await getSettingsConfig();
@@ -143,11 +111,6 @@ export const useAppConfigStore = createGlobalState(() => {
     sidebarPosition.value = pos === "left" || pos === "right" ? pos : "left";
   };
 
-  const setTheme = (t: AppTheme) => {
-    currentTheme.value = AppTheme.LIGHT;
-    initAppTheme();
-  };
-
   const changeLanguage = (lang: string) => {
     setLanguage(lang);
   };
@@ -155,8 +118,6 @@ export const useAppConfigStore = createGlobalState(() => {
   const getCurrentLanguage = () => {
     return getCurrentLang() ?? "en_us";
   };
-
-  watch(isPreferredDark, () => initAppTheme());
 
   return {
     appConfig,
@@ -169,11 +130,6 @@ export const useAppConfigStore = createGlobalState(() => {
     setFaviconImage,
     changeLanguage,
     getCurrentLanguage,
-    isDarkTheme,
-    initAppTheme,
-    setTheme,
-    setBackgroundImage,
-    currentTheme,
-    themeConfig: theme
+    initAppTheme,    setBackgroundImage,    themeConfig: theme
   };
 });

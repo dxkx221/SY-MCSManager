@@ -54,13 +54,19 @@ router.get(
       const codeVerifier = generateCodeVerifier();
 
       if (!ctx.session) throw new Error("Session is null");
+
+      // 先把回调地址确定下来并 pin 到 session：/callback 阶段只能复用它，
+      // 不能再用请求头重新推导（否则可被伪造 Host 引导授权码，见 getCallbackUrl 注释）。
+      const callbackUrl = getCallbackUrl(ctx);
+
       ctx.session["ssoState"] = state;
       ctx.session["ssoNonce"] = nonce;
       ctx.session["ssoCodeVerifier"] = codeVerifier;
       ctx.session["ssoTimestamp"] = Date.now();
+      ctx.session["ssoRedirectUri"] = callbackUrl;
       ctx.session.save();
 
-      const url = await buildAuthorizationUrl(state, nonce, codeVerifier, ctx);
+      const url = await buildAuthorizationUrl(state, nonce, codeVerifier, ctx, callbackUrl);
       ctx.redirect(url);
     } catch (err: any) {
       const oauthDesc = err.error_description || err.message || "Authorization redirect failed";
@@ -131,15 +137,21 @@ router.get(
       let sub: string;
       let claims: Record<string, unknown>;
 
+      // 必须复用 /authorize 阶段 pin 在 session 里的回调地址。
+      // 旧实现在这里重新调用 getCallbackUrl(ctx)，等于让 token 交换阶段的
+      // redirect_uri 再次由请求头决定 —— 攻击者可用伪造 Host 让 IdP 与面板
+      // 对同一个 redirect_uri 达成一致，从而在自己会话里完成受害者登录。
+      const pinnedRedirectUri = String(ctx.session?.["ssoRedirectUri"] || "");
+      if (!pinnedRedirectUri) throw new Error("SSO session redirect_uri missing");
+
       if (isOAuth2) {
         const code = callbackUrl.searchParams.get("code");
         if (!code) throw new Error("OAuth 2.0 callback missing code parameter");
         const stateParam = callbackUrl.searchParams.get("state");
         if (stateParam !== expectedState) throw new Error("OAuth 2.0 state mismatch");
-        ({ sub, claims } = await handleOAuth2Callback(code, codeVerifier, ctx));
+        ({ sub, claims } = await handleOAuth2Callback(code, codeVerifier, ctx, pinnedRedirectUri));
       } else {
-        const configuredCallback = getCallbackUrl(ctx);
-        const reconstructedUrl = new URL(configuredCallback);
+        const reconstructedUrl = new URL(pinnedRedirectUri);
         reconstructedUrl.search = callbackUrl.search;
         ({ sub, claims } = await handleOIDCCallback(
           reconstructedUrl,

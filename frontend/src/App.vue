@@ -14,7 +14,6 @@ import Breadcrumbs from "./components/Breadcrumbs.vue";
 import InputDialogProvider from "./components/InputDialogProvider.vue";
 import MyselfInfoDialog from "./components/MyselfInfoDialog.vue";
 import AnnouncementDialog from "./components/announcementdialog.vue";
-import MobileInstanceActions from "./components/MobileInstanceActions.vue";
 import Watermark from "./widgets/Watermark.vue";
 import { useAppStateStore } from "./stores/useAppStateStore";
 import { useLayoutContainerStore } from "./stores/useLayoutContainerStore";
@@ -100,7 +99,6 @@ onBeforeUnmount(() => {
 
     <!-- Mobile Bottom Navigation -->
     <AppBottomNav v-if="isPhone && !useSidebarLayout && appState.userInfo" />
-    <MobileInstanceActions />
 
     <!-- Global Components -->
     <component :is="component" v-for="(component, index) in GLOBAL_COMPONENTS" :key="index" />
@@ -163,10 +161,6 @@ onBeforeUnmount(() => {
   color: var(--text-primary, var(--text-color));
   letter-spacing: 0;
   animation: page-switch-pulse 1.8s ease-in-out infinite;
-}
-
-:global(body.app-dark-theme) .page-switch-loading {
-  background: rgba(9, 12, 18, 0.52);
 }
 
 @keyframes page-switch-breathe {

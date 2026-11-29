@@ -32,6 +32,20 @@ const emit = defineEmits<{
   (e: "refresh"): void;
 }>();
 
+/**
+ * a-progress 的 stroke-color 最终会写到 SVG 的 stroke 属性上，
+ * 而 SVG 呈现属性不支持 CSS var() —— 之前这里写 'var(--accent-primary, …)'
+ * 是无效值，默认进度条其实一直是 Ant 的主色，主题改了也不会跟着变。
+ * 现在：状态色用十六进制（SVG 只能这么写），"默认"返回 undefined，
+ * 由 Ant 按 ConfigProvider 的主题主色渲染，深浅主题都能正确适配。
+ */
+const taskStrokeColor = (task: { status?: number; type?: string }) => {
+  if (task.status === 2) return "#ef4444";
+  if (task.status === 1) return "#22c55e";
+  if (task.type === "upload") return "#f97316";
+  return undefined;
+};
+
 const activeTasksCount = computed(() => {
   return props.fileStatus?.downloadTasks?.filter((t: any) => t.status === 0).length || 0;
 });
@@ -177,15 +191,7 @@ const onStopTransfer = async (task: any) => {
                     task.status === 2 ? 'exception' : task.status === 1 ? 'success' : 'active'
                   "
                   :stroke-width="6"
-                  :stroke-color="
-                    task.status === 2
-                      ? '#ef4444'
-                      : task.status === 1
-                        ? '#22c55e'
-                        : task.type === 'upload'
-                          ? '#f97316'
-                          : 'var(--accent-primary, var(--color-primary))'
-                  "
+                  :stroke-color="taskStrokeColor(task)"
                   class="task-progress"
                 />
               </div>
@@ -244,7 +250,7 @@ const onStopTransfer = async (task: any) => {
 .header-indicator {
   width: 0.25rem;
   height: 1.25rem;
-  background-color: #f97316;
+  background-color: var(--color-orange-5);
   border-radius: 0.125rem;
   box-shadow: 0 0 10px rgba(249, 115, 22, 0.3);
 }
@@ -323,10 +329,6 @@ const onStopTransfer = async (task: any) => {
   font-size: 1.125rem;
 }
 
-.app-dark-theme .url-task-icon-inner {
-  color: #60a5fa;
-}
-
 .url-task-text {
   font-size: 1rem;
   font-weight: 600;
@@ -349,23 +351,11 @@ const onStopTransfer = async (task: any) => {
   transition: all 0.3s;
 }
 
-.app-dark-theme .task-item {
-  border-color: rgba(255, 255, 255, 0.05);
-  background-color: rgba(255, 255, 255, 0.04);
-}
-
 .task-item:hover {
   background-color: rgba(0, 0, 0, 0.05);
   box-shadow:
     0 10px 15px -3px rgba(0, 0, 0, 0.1),
     0 4px 6px -2px rgba(0, 0, 0, 0.05);
-}
-
-.app-dark-theme .task-item:hover {
-  background-color: rgba(255, 255, 255, 0.08);
-  box-shadow:
-    0 10px 15px -3px rgba(0, 0, 0, 0.3),
-    0 4px 6px -2px rgba(0, 0, 0, 0.2);
 }
 
 .task-header {
@@ -399,17 +389,9 @@ const onStopTransfer = async (task: any) => {
   color: var(--accent-primary, var(--color-primary));
 }
 
-.app-dark-theme .task-icon-download {
-  color: #60a5fa;
-}
-
 .task-icon-upload {
   background-color: rgba(249, 115, 22, 0.1);
-  color: #f97316;
-}
-
-.app-dark-theme .task-icon-upload {
-  color: #fb923c;
+  color: var(--color-orange-5);
 }
 
 .task-details {
@@ -439,30 +421,18 @@ const onStopTransfer = async (task: any) => {
 }
 
 .task-status-error {
-  color: #ef4444;
+  color: var(--color-red-5);
   font-weight: 700;
-}
-
-.app-dark-theme .task-status-error {
-  color: #f87171;
 }
 
 .task-status-success {
-  color: #22c55e;
+  color: var(--color-green-5);
   font-weight: 700;
-}
-
-.app-dark-theme .task-status-success {
-  color: #4ade80;
 }
 
 .task-status-progress {
   font-weight: 700;
-  color: #4b5563;
-}
-
-.app-dark-theme .task-status-progress {
-  color: #d1d5db;
+  color: var(--color-gray-8);
 }
 
 .task-status-total {
@@ -486,15 +456,15 @@ const onStopTransfer = async (task: any) => {
 }
 
 .task-percent-error {
-  color: #ef4444;
+  color: var(--color-red-5);
 }
 
 .task-percent-success {
-  color: #22c55e;
+  color: var(--color-green-5);
 }
 
 .task-percent-upload {
-  color: #f97316;
+  color: var(--color-orange-5);
 }
 
 .task-percent-download {
@@ -564,14 +534,7 @@ const onStopTransfer = async (task: any) => {
   box-shadow: 0 20px 50px 0 rgba(0, 0, 0, 0.1) !important;
   border-radius: 16px !important;
   padding: 12px !important;
-  color: #111827 !important;
-}
-
-.app-dark-theme .frosted-popover .ant-popover-inner {
-  background-color: rgba(10, 10, 10, 0.8) !important;
-  border: 1px solid rgba(255, 255, 255, 0.05) !important;
-  box-shadow: 0 20px 50px 0 rgba(0, 0, 0, 0.6) !important;
-  color: #f9fafb !important;
+  color: var(--text-color) !important;
 }
 
 .frosted-popover .ant-popover-arrow {
@@ -585,24 +548,13 @@ const onStopTransfer = async (task: any) => {
   border: 1px solid rgba(255, 255, 255, 0.4) !important;
   box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.08) !important;
   border-radius: 12px !important;
-  color: #111827 !important;
+  color: var(--text-color) !important;
   transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) !important;
-}
-
-.app-dark-theme .frosted-float-button .ant-float-button-body {
-  background-color: rgba(10, 10, 10, 0.8) !important;
-  border: 1px solid rgba(255, 255, 255, 0.05) !important;
-  color: #f9fafb !important;
 }
 
 .frosted-float-button .ant-float-button-body:hover {
   background-color: rgba(255,250,253,.20) !important;
   transform: translateY(-2px);
   box-shadow: 0 12px 40px 0 rgba(31, 38, 135, 0.2) !important;
-}
-
-.app-dark-theme .frosted-float-button .ant-float-button-body:hover {
-  background-color: rgba(31, 41, 55, 0.8) !important;
-  box-shadow: 0 12px 40px 0 rgba(0, 0, 0, 0.5) !important;
 }
 </style>

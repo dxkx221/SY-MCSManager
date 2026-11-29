@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import BetweenMenus from "@/components/BetweenMenus.vue";
+import SearchFilterBar from "@/components/SearchFilterBar.vue";
 import { useScreen } from "@/hooks/useScreen";
 import { t } from "@/lang/i18n";
 import { reportErrorMsg } from "@/tools/validator";
@@ -24,6 +25,13 @@ const {
   currentStatus,
   refresh: refreshOverviewInfo
 } = useRemoteNode();
+
+/** 节点状态筛选选项：文案带语义（全部状态），值沿用原有的 all/true/false */
+const nodeStatusFilterOptions = [
+  { label: t("TXT_CODE_FILTER_ANY_STATUS"), value: "all" },
+  { label: t("TXT_CODE_823bfe63"), value: true },
+  { label: t("TXT_CODE_66ce073e"), value: false }
+];
 
 const refresh = async () => {
   try {
@@ -65,29 +73,14 @@ const handleOpenDetailDialog = async () => {
           </template>
           <template #center>
             <div class="search-input">
-              <a-input-group compact>
-                <a-select v-model:value="currentStatus" style="width: 80px">
-                  <a-select-option value="all">
-                    {{ t("TXT_CODE_c48f6f64") }}
-                  </a-select-option>
-                  <a-select-option :value="true">
-                    {{ t("TXT_CODE_823bfe63") }}
-                  </a-select-option>
-                  <a-select-option :value="false">
-                    {{ t("TXT_CODE_66ce073e") }}
-                  </a-select-option>
-                </a-select>
-                <a-input
-                  v-model:value.trim="operationForm.name"
-                  :placeholder="t('TXT_CODE_461d1a01')"
-                  style="width: calc(100% - 80px)"
-                  @change="operationForm.current = 1"
-                >
-                  <template #suffix>
-                    <search-outlined />
-                  </template>
-                </a-input>
-              </a-input-group>
+              <SearchFilterBar
+                v-model="operationForm.name"
+                v-model:filter="currentStatus"
+                :filter-options="nodeStatusFilterOptions"
+                :filter-label="t('TXT_CODE_759fb403')"
+                :placeholder="t('TXT_CODE_461d1a01')"
+                @search="operationForm.current = 1"
+              />
             </div>
           </template>
         </BetweenMenus>

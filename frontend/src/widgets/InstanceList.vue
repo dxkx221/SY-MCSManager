@@ -13,6 +13,7 @@ import {
   InfoCircleOutlined,
   PauseCircleOutlined,
   PlayCircleOutlined,
+  PlusOutlined,
   RedoOutlined,
   SearchOutlined,
   WarningOutlined,
@@ -21,6 +22,7 @@ import {
 import { computed, h, onMounted, ref } from "vue";
 
 import BetweenMenus from "@/components/BetweenMenus.vue";
+import SearchFilterBar from "@/components/SearchFilterBar.vue";
 import { router } from "@/config/router";
 import { useInstanceTagSearch, useInstanceTagTips } from "@/hooks/useInstanceTag";
 import { useScreen } from "@/hooks/useScreen";
@@ -38,13 +40,13 @@ import { reportErrorMsg } from "@/tools/validator";
 import type { AntColumnsType } from "@/types/ant";
 import { INSTANCE_STATUS } from "@/types/const";
 import { Modal, notification } from "ant-design-vue";
-import { throttle } from "lodash";
 import type { InstanceMoreDetail } from "../hooks/useInstance";
 import { useInstanceMoreDetail } from "../hooks/useInstance";
 import { computeNodeName } from "../tools/nodes";
 import type { NodeStatus } from "../types/index";
 import InstanceLine from "./instance/InstanceLine.vue";
 import Shortcut from "./instance/Shortcut.vue";
+import throttle from "lodash/throttle";
 
 defineProps<{
   card: LayoutCard;
@@ -78,9 +80,13 @@ const isLoading = computed(
   () => loadingNodes.value || loadingInstance.value || isGlobalLoading.value
 );
 
+const lastGoodInstances = ref<any>(null);
+const loadFailed = ref(false);
+
 const instancesMoreInfo = computed(() => {
   const newInstances: InstanceMoreDetail[] = [];
-  for (const instance of instances.value?.data || []) {
+  const source = instances.value ?? lastGoodInstances.value;
+  for (const instance of source?.data || []) {
     const instanceMoreInfo = useInstanceMoreDetail(instance);
     newInstances.push(instanceMoreInfo);
   }
@@ -106,6 +112,19 @@ const initNodes = async () => {
 
 const tableTreeData = ref<any[]>([]);
 
+let retryTimer: any = null;
+let retryCount = 0;
+const markLoadFailed = () => {
+  loadFailed.value = true;
+  if (retryTimer || retryCount >= 3) return;
+  const delay = [5000, 10000, 20000][retryCount] ?? 20000;
+  retryCount += 1;
+  retryTimer = setTimeout(async () => {
+    retryTimer = null;
+    await initInstancesData();
+  }, delay);
+};
+
 const initInstancesData = async (resetPage?: boolean, daemonId?: string, instanceId?: string) => {
   try {
     selectedInstance.value = [];
@@ -123,7 +142,14 @@ const initInstancesData = async (resetPage?: boolean, daemonId?: string, instanc
           daemonId: currentRemoteNode.value?.uuid ?? ""
         }
       });
-      updateTagTips(instances.value?.allTags || []);
+      if (instances.value?.data) {
+        lastGoodInstances.value = instances.value;
+        loadFailed.value = false;
+        retryCount = 0;
+      } else {
+        markLoadFailed();
+      }
+      updateTagTips(instances.value?.allTags || lastGoodInstances.value?.allTags || []);
       return;
     }
 
@@ -207,6 +233,7 @@ const initInstancesData = async (resetPage?: boolean, daemonId?: string, instanc
       tableTreeData.value = newTreeData;
     }
   } catch (err) {
+    markLoadFailed();
     return reportErrorMsg(t("TXT_CODE_e109c091"));
   } finally {
     isGlobalLoading.value = false;
@@ -256,6 +283,15 @@ const loadMoreInstances = async (daemonId: string) => {
     });
   }
 };
+
+/** 状态下拉选项：值沿用后端期望的字符串键，"全部"单独一条并带上语义文案 */
+const statusFilterOptions = computed(() => [
+  { label: t("TXT_CODE_FILTER_ANY_STATUS"), value: "" },
+  ...Object.keys(INSTANCE_STATUS).map((key) => ({
+    label: String(INSTANCE_STATUS[Number(key) as keyof typeof INSTANCE_STATUS]),
+    value: key
+  }))
+]);
 
 const handleQueryInstance = throttle(async () => {
   selectedInstance.value = [];
@@ -308,10 +344,25 @@ const toNodesPage = () => {
   });
 };
 
+/**
+ * 空状态里的"重置筛选条件"动作。
+ * 列表为空有两种完全不同的原因：真的没有实例，或者搜索/节点筛选把结果过滤空了。
+ * 后者如果只显示"无内容"，用户往往以为是加载失败；给一个一键清空搜索的按钮更直接。
+ */
+const clearInstanceFilters = async () => {
+  operationForm.value.instanceName = "";
+  operationForm.value.status = "";
+  await initInstancesData(true);
+};
+
+const isFilteringInstances = computed(
+  () => !!operationForm.value.instanceName?.trim() || !!operationForm.value.status
+);
+
 const multipleMode = ref(false);
 const selectedInstance = ref<InstanceMoreDetail[]>([]);
 
-const instanceTableColumns: AntColumnsType[] = [
+const allInstanceTableColumns: AntColumnsType[] = [
   { title: t("TXT_CODE_f70badb9"), dataIndex: "name", key: "name", width: 250, align: "left" },
   {
     title: t("TXT_CODE_759fb403"),
@@ -350,6 +401,16 @@ const instanceTableColumns: AntColumnsType[] = [
     align: "right"
   }
 ];
+
+/**
+ * 手机上把 6 列全塞进一张表，每列只剩几十像素，只能靠横向滚动，操作很难点。
+ * 窄屏只保留 名称 / 状态 / 资源 / 操作；其余列在桌面端照常显示。
+ */
+const instanceTableColumns = computed<AntColumnsType[]>(() => {
+  if (!isPhone.value) return allInstanceTableColumns;
+  const keep = ["name", "status", "resources", "actions"];
+  return allInstanceTableColumns.filter((c) => keep.includes(String((c as any).key)));
+});
 
 const findInstance = (item: InstanceMoreDetail) => {
   return selectedInstance.value.find((i) => i.instanceUuid === item.instanceUuid);
@@ -614,7 +675,7 @@ onMounted(async () => {
             </a-typography-title>
           </template>
           <template #right>
-            <a-dropdown>
+            <a-dropdown :trigger="['click']">
               <template #overlay>
                 <a-menu>
                   <a-menu-item :key="ALL_DAEMON_MODE" @click="handleChangeNode(globalNode)">
@@ -639,8 +700,22 @@ onMounted(async () => {
                   </a-menu-item>
                 </a-menu>
               </template>
-              <a-button style="max-width: 200px; min-width: 180px; overflow: hidden">
+              <a-button
+                class="node-select-btn"
+                :aria-label="
+                  isGlobalDaemonMode
+                    ? t('TXT_CODE_a60a421a')
+                    : computeNodeName(
+                        currentRemoteNode?.ip || '',
+                        currentRemoteNode?.available || true,
+                        currentRemoteNode?.remarks
+                      )
+                "
+                style="max-width: 200px; min-width: 180px; overflow: hidden"
+              >
+                <DatabaseOutlined class="node-select-icon" />
                 <a-typography-text
+                  class="node-select-label"
                   style="max-width: 145px"
                   :ellipsis="{ ellipsis: true }"
                   :content="
@@ -657,40 +732,26 @@ onMounted(async () => {
               </a-button>
             </a-dropdown>
             <a-button
+              class="create-instance-btn"
               type="primary"
               :disabled="!currentRemoteNode?.available"
+              :aria-label="t('TXT_CODE_53408064')"
               @click="toCreateAppPage"
             >
-              {{ t("TXT_CODE_53408064") }}
+              <PlusOutlined />
+              <span class="btn-label">{{ t("TXT_CODE_53408064") }}</span>
             </a-button>
           </template>
           <template #center>
             <div class="search-input">
-              <a-input-group compact>
-                <a-select
-                  v-model:value="operationForm.status"
-                  style="width: 90px"
-                  @change="handleQueryInstance"
-                >
-                  <a-select-option value="">
-                    {{ t("TXT_CODE_c48f6f64") }}
-                  </a-select-option>
-                  <a-select-option v-for="(p, i) in INSTANCE_STATUS" :key="i" :value="i">
-                    {{ p }}
-                  </a-select-option>
-                </a-select>
-                <a-input
-                  v-model:value.trim="operationForm.instanceName"
-                  :placeholder="t('TXT_CODE_ce132192')"
-                  style="width: calc(100% - 90px)"
-                  @press-enter="handleQueryInstance"
-                  @change="handleQueryInstance"
-                >
-                  <template #suffix>
-                    <search-outlined />
-                  </template>
-                </a-input>
-              </a-input-group>
+              <SearchFilterBar
+                v-model="operationForm.instanceName"
+                v-model:filter="operationForm.status"
+                :filter-options="statusFilterOptions"
+                :filter-label="t('TXT_CODE_759fb403')"
+                :placeholder="t('TXT_CODE_ce132192')"
+                @search="handleQueryInstance"
+              />
             </div>
           </template>
         </BetweenMenus>
@@ -698,22 +759,21 @@ onMounted(async () => {
       <a-col :span="24">
         <BetweenMenus>
           <template v-if="instances || isGlobalDaemonMode" #left>
-            <div v-if="multipleMode && !isGlobalDaemonMode">
-              <a-button class="mr-10" @click="exitMultipleMode">
+            <div v-if="multipleMode && !isGlobalDaemonMode" class="instance-list-actions">
+              <a-button @click="exitMultipleMode">
                 {{ t("TXT_CODE_5366af54") }}
               </a-button>
 
               <a-button
                 v-if="instancesMoreInfo.length === selectedInstance.length"
-                class="mr-10"
                 @click="selectedInstance = []"
               >
                 {{ t("TXT_CODE_df87c46d") }}
               </a-button>
-              <a-button v-else class="mr-10" @click="selectAllInstances">
+              <a-button v-else @click="selectAllInstances">
                 {{ t("TXT_CODE_f466d7a") }}
               </a-button>
-              <a-dropdown>
+              <a-dropdown :trigger="['click']">
                 <template #overlay>
                   <a-menu>
                     <a-menu-item
@@ -732,14 +792,25 @@ onMounted(async () => {
                 </a-button>
               </a-dropdown>
             </div>
-            <div v-else>
-              <a-button v-if="!isGlobalDaemonMode" @click="multipleMode = true">
-                {{ t("TXT_CODE_5cb656b9") }}
-              </a-button>
-              <a-button class="ml-10" @click="handleQueryInstance">
-                {{ t("TXT_CODE_b76d94e0") }}
-              </a-button>
-            </div>
+            <a-button v-else-if="isGlobalDaemonMode" class="instance-list-utility" @click="handleQueryInstance">
+               {{ t("TXT_CODE_b76d94e0") }}
+             </a-button>
+             <a-dropdown v-else :trigger="['click']">
+               <a-button class="instance-list-utility">
+                 {{ t("NAV_MORE_ACTIONS") }}
+                 <DownOutlined />
+               </a-button>
+               <template #overlay>
+                 <a-menu>
+                   <a-menu-item key="refresh" @click="handleQueryInstance">
+                     {{ t("TXT_CODE_b76d94e0") }}
+                   </a-menu-item>
+                   <a-menu-item key="batch" @click="multipleMode = true">
+                     {{ t("TXT_CODE_5cb656b9") }}
+                   </a-menu-item>
+                 </a-menu>
+               </template>
+             </a-dropdown>
           </template>
           <template v-if="multipleMode && !isGlobalDaemonMode" #center>
             <a-typography-text>
@@ -748,13 +819,17 @@ onMounted(async () => {
             </a-typography-text>
           </template>
           <template v-if="instances && !isGlobalDaemonMode" #right>
-            <a-pagination
-              v-model:current="operationForm.currentPage"
-              v-model:pageSize="operationForm.pageSize"
-              :total="(instances?.maxPage || 0) * operationForm.pageSize"
-              show-size-changer
-              @change="initInstancesData()"
-            />
+            <div class="instance-pagination">
+              <a-pagination
+                v-model:current="operationForm.currentPage"
+                v-model:pageSize="operationForm.pageSize"
+                :total="(instances?.maxPage || 0) * operationForm.pageSize"
+                :simple="isPhone"
+                :size="isPhone ? 'small' : 'default'"
+                :show-size-changer="!isPhone"
+                @change="initInstancesData()"
+              />
+            </div>
           </template>
         </BetweenMenus>
       </a-col>
@@ -780,7 +855,19 @@ onMounted(async () => {
         </div>
       </a-col>
       <a-col v-if="isLoading" :span="24">
-        <Loading></Loading>
+        <div class="instance-card-grid">
+          <div v-for="n in 6" :key="n" class="instance-skeleton-card">
+            <div class="sk-bar sk-title" />
+            <div class="sk-bar sk-tag" />
+            <div class="sk-bar sk-line" style="width: 82%" />
+            <div class="sk-bar sk-line" style="width: 64%" />
+            <div class="sk-bar sk-line" style="width: 74%" />
+          </div>
+        </div>
+      </a-col>
+
+      <a-col v-if="loadFailed && instancesMoreInfo?.length > 0" :span="24">
+        <a-alert type="warning" show-icon :message="t('TXT_CODE_INSTANCE_LIST_STALE')" />
       </a-col>
 
       <a-col v-else-if="!isGlobalDaemonMode && instancesMoreInfo?.length > 0" :span="24">
@@ -807,11 +894,40 @@ onMounted(async () => {
             :data-source="tableTreeData"
             :columns="instanceTableColumns"
             :pagination="false"
+            :loading="isLoading"
             size="small"
             row-key="key"
             :default-expand-all-rows="true"
             :scroll="{ x: 'max-content' }"
           >
+            <!--
+              全局节点模式下列表为空时，旧版只会显示 Ant 的默认“暂无数据”，
+              既没有图标也没有下一步动作；而非全局分支却有一份带按钮的完整空态。
+              这里把两者统一：区分“真的没有实例”和“被搜索/筛选过滤空”两种情况。
+            -->
+            <template #emptyText>
+              <div class="instance-empty-state">
+                <FrownOutlined class="instance-empty-icon" />
+                <div class="instance-empty-title">
+                  {{
+                    isFilteringInstances
+                      ? t("TXT_CODE_NO_SEARCH_RESULT")
+                      : t("TXT_CODE_5415f009")
+                  }}
+                </div>
+                <a-button
+                  v-if="isFilteringInstances"
+                  class="mt-12"
+                  @click="clearInstanceFilters"
+                >
+                  {{ t("TXT_CODE_880fedf7") }}
+                </a-button>
+                <a-button v-else class="mt-12" type="primary" @click="toMarketPage">
+                  {{ t("TXT_CODE_871cb8bc") }}
+                </a-button>
+              </div>
+            </template>
+
             <template #headerCell="{ column }">
               <div v-if="column.key === 'name'" style="margin-left: 25px">
                 {{ column.title }}
@@ -888,6 +1004,67 @@ onMounted(async () => {
   width: 100%;
 }
 
+/*
+ * 手机端工具栏瘦身。
+ * 原来「节点下拉(min-width:180px) + 创建实例」在 360~390px 屏上会把搜索框挤到下一行，
+ * 叠加顶部栏、面包屑后，首屏能剩给实例列表的高度非常有限。
+ * 窄屏把两个按钮收成纯图标（保留 aria-label / title，功能不变），
+ * 一行就能放下按钮 + 搜索框。
+ */
+@media (max-width: 640px) {
+  /*
+   * 分页在手机上单独占一行并居中。
+   * 之前它和「批量操作 / 刷新」挤在同一个 flex 换行容器里，分页器宽度固定，
+   * 结果按钮竖向堆叠、页码散落在半空，看着很乱。
+   */
+  .instance-pagination {
+    display: flex;
+    justify-content: center;
+    width: 100%;
+  }
+
+  .node-select-btn {
+    min-width: 0 !important;
+    max-width: none !important;
+    padding-inline: 10px;
+  }
+
+  .node-select-btn .node-select-label {
+    display: none;
+  }
+
+  .create-instance-btn {
+    padding-inline: 12px;
+  }
+
+  .create-instance-btn .btn-label {
+    display: none;
+  }
+}
+
+/* 实例列表空状态：图标 + 一句话 + 一个明确的下一步动作 */
+.instance-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 32px 16px;
+  text-align: center;
+
+  .instance-empty-icon {
+    font-size: 40px;
+    margin-bottom: 12px;
+    color: var(--color-gray-6);
+    opacity: 0.7;
+  }
+
+  .instance-empty-title {
+    font-size: 14px;
+    line-height: 1.6;
+    color: var(--color-gray-8);
+  }
+}
+
 .instances-tag-container {
   display: flex;
   flex-wrap: wrap;
@@ -927,6 +1104,54 @@ onMounted(async () => {
   height: 100%;
 }
 
+/* 列表加载中的骨架卡片：占住位置，避免出现一片空白 */
+.instance-skeleton-card {
+  min-width: 0;
+  min-height: 170px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--color-gray-4);
+  background: var(--color-gray-1);
+  opacity: 0.85;
+}
+
+.sk-bar {
+  display: block;
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    rgba(120, 140, 155, 0.1),
+    rgba(120, 140, 155, 0.24),
+    rgba(120, 140, 155, 0.1)
+  );
+  background-size: 200% 100%;
+  animation: sk-shimmer 1.1s ease-in-out infinite;
+}
+
+.sk-title {
+  width: 108px;
+  height: 14px;
+  margin-bottom: 16px;
+}
+.sk-tag {
+  width: 58px;
+  height: 20px;
+  margin-bottom: 12px;
+}
+.sk-line {
+  height: 12px;
+  margin-bottom: 10px;
+}
+
+@keyframes sk-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
 :deep(.between-menus-container) {
   min-width: 0;
 }
@@ -952,6 +1177,21 @@ onMounted(async () => {
 
   :deep(.menus-item-right) {
     justify-content: flex-start;
+  }
+}
+
+.instance-list-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (max-width: 992px) {
+  .instance-list-actions :deep(.ant-btn),
+  .instance-list-utility,
+  .node-select-btn,
+  .create-instance-btn {
+    min-height: 44px;
   }
 }
 

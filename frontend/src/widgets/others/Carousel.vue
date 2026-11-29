@@ -17,8 +17,8 @@ import { useLayoutCardTools } from "@/hooks/useCardTools";
 import { uploadFile } from "@/services/apis/layout";
 import { useAppStateStore } from "@/stores/useAppStateStore";
 import type { FileType } from "ant-design-vue/es/upload/interface";
-import _ from "lodash";
 import { reportValidatorError } from "../../tools/validator";
+import cloneDeep from "lodash/cloneDeep";
 
 const props = defineProps<{
   card: LayoutCard;
@@ -36,7 +36,7 @@ const { containerState } = useLayoutContainerStore();
 const { isAdmin } = useAppStateStore();
 const open = ref(false);
 const imgList = ref(getMetaValue<ImgList[]>("images", []));
-const displayImgList = ref(_.cloneDeep(imgList.value));
+const displayImgList = ref(cloneDeep(imgList.value));
 
 const beforeUpload = async (file: FileType, imgItem: ImgList) => {
   imgItem.uploadControl = new AbortController();
@@ -114,7 +114,7 @@ const save = async () => {
   try {
     await formRef.value?.validate();
     setMetaValue("images", imgList.value);
-    displayImgList.value = _.cloneDeep(imgList.value);
+    displayImgList.value = cloneDeep(imgList.value);
     open.value = false;
   } catch (err: any) {
     return reportValidatorError(err);
@@ -202,13 +202,23 @@ const save = async () => {
         <div v-else style="display: inline-flex; width: 80%">
           <a-input :value="`${t('TXT_CODE_b625dbf0') + imgItem.uploadPercent}%`" disabled />
           <a-tooltip :title="t('TXT_CODE_7ec87e8a')">
-            <a-button type="link" @click="cancelUpload(imgItem)">
+            <a-button
+              type="link"
+              :aria-label="t('TXT_CODE_7ec87e8a')"
+              @click="cancelUpload(imgItem)"
+            >
               <CloseOutlined />
             </a-button>
           </a-tooltip>
         </div>
 
-        <a-button v-if="imgList.length > 1" type="link" @click="removeImgSrc(imgItem)">
+        <a-button
+          v-if="imgList.length > 1"
+          type="link"
+          :title="t('TXT_CODE_65fcbd09')"
+          :aria-label="t('TXT_CODE_65fcbd09')"
+          @click="removeImgSrc(imgItem)"
+        >
           <MinusCircleOutlined />
         </a-button>
       </a-form-item>
@@ -237,11 +247,6 @@ img {
   height: 100%;
   object-fit: cover;
   aspect-ratio: 16/9;
-}
-.app-dark-theme {
-  img {
-    filter: brightness(0.7);
-  }
 }
 .mask {
   position: absolute;

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { useUploadFileDialog } from "@/components/fc";
 import { t } from "@/lang/i18n";
-import { useAppConfigStore } from "@/stores/useAppConfigStore";
 import axios from "axios";
 import { v4 } from "uuid";
 import { onMounted, onUnmounted, ref } from "vue";
@@ -17,7 +16,6 @@ const props = defineProps<{
 const DOM_ID = v4().replace(/[-]/g, "");
 const { containerState } = useLayoutContainerStore();
 const { getMetaValue, setMetaValue } = useLayoutCardTools(props.card);
-const { currentTheme } = useAppConfigStore();
 
 const originUrl = ref(getMetaValue<string>("url", ""));
 let sandbox: ProxySandBox;
@@ -36,7 +34,7 @@ const loadRemoteHtml = async () => {
   if (data && dom) {
     dom.innerHTML = data;
     const scriptDoms = dom.querySelectorAll("script");
-    sandbox = new ProxySandBox({ theme: String(currentTheme.value) });
+    sandbox = new ProxySandBox({ theme: "1" });
     for (const remoteScript of scriptDoms) {
       if (remoteScript.src) {
         const script = document.createElement("script");

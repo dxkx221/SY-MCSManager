@@ -97,7 +97,9 @@ export function useHeaderMenus() {
     return router
       .getRoutes()
       .filter((v) => {
-        if (v.path === "/" || !v.name) return false;
+        // 只校验 path：路由名是模块加载时用 t() 生成的，历史上有过""名字没就绪""的时序问题，
+        // 一旦因此把整条路由丢掉，手机端导航菜单就会变成一片空白。
+        if (v.path === "/" || !v.path) return false;
         const metaInfo = v.meta as RouterMetaInfo;
         if (metaInfo.condition && !metaInfo.condition()) {
           return false;
@@ -115,7 +117,8 @@ export function useHeaderMenus() {
         );
       })
       .map((r) => ({
-        name: r.name,
+        // 名字缺失时退回路径，保证菜单一定有可点的文字
+        name: r.name || r.path,
         path: r.path,
         meta: r.meta,
         customClass: r.meta.customClass ?? []

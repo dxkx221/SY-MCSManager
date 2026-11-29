@@ -3,8 +3,8 @@ import { panelStatus, userInfoApi } from "@/services/apis";
 import type { PanelStatus } from "@/types";
 import type { LoginUserInfo } from "@/types/user";
 import { createGlobalState, useLocalStorage } from "@vueuse/core";
-import _ from "lodash";
 import { computed, reactive } from "vue";
+import cloneDeep from "lodash/cloneDeep";
 
 interface AppStateInfo extends PanelStatus {
   userInfo: LoginUserInfo | null;
@@ -32,7 +32,7 @@ export const useAppStateStore = createGlobalState(() => {
   });
 
   const cloneState = (): AppStateInfo => {
-    const tmp = _.cloneDeep(state);
+    const tmp = cloneDeep(state);
     return reactive(tmp);
   };
 

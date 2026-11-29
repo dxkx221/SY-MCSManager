@@ -3803,5 +3803,13 @@
   "PLAN_SUPPLY_API_ROTATE_CONFIRM_CONTENT": "当前密钥会立即失效，请将新密钥更新到供货平台。",
   "PLAN_SUPPLY_API_DISABLE_CONFIRM_TITLE": "停用这个供货接口？",
   "PLAN_SUPPLY_API_DISABLE_CONFIRM_CONTENT": "此套餐的供货请求会返回 401，直到重新生成密钥。",
-  "PLAN_SUPPLY_API_COUNT_HINT": "请求参数使用 count=N；每次最多生成 500 张。"
+  "PLAN_SUPPLY_API_COUNT_HINT": "请求参数使用 count=N；每次最多生成 500 张。",
+  "TXT_CODE_MOD_LOCAL_EMPTY": "还没有安装任何模组",
+  "TXT_CODE_LAYOUT_EMPTY_PAGE": "这个页面还没有配置任何卡片",
+  "TXT_CODE_LAYOUT_EMPTY_ACTION": "进入编辑模式",
+  "TXT_CODE_FILTER_ANY_STATUS": "全部状态",
+  "TXT_CODE_FILTER_ANY_PERMISSION": "全部权限",
+  "TXT_CODE_INSTANCE_LIST_STALE": "刷新失败，正在自动重试（当前显示上次数据）",
+  "TXT_CODE_USER_IMPORT_ACCOUNTS": "导入账号数据",
+  "TXT_CODE_USER_EXPORT_ACCOUNTS": "导出账号数据"
 }

@@ -127,6 +127,8 @@ _  /  / / / /___  ____/ /_  /  / / / /_/ /_  / / / /_/ /_  /_/ //  __/  /
   await SystemUser.initialize();
   await AnnouncementService.initialize();
   await (await import("./app/service/collaboration_service")).default.initialize();
+  // 兑换码：从历史单文件大 JSON 迁移到一码一键（幂等），并把磁盘上已有的券码补灌进当前存储后端
+  await (await import("./app/service/redeem_service")).default.initialize();
   await SystemRemoteService.initialize();
 
   const app = new Koa({
@@ -176,6 +178,11 @@ _  /  / / / /___  ____/ /_  /  / / / /_/ /_  / / / /_/ /_  /_/ //  __/  /
         signed: true,
         rolling: false,
         renew: false,
+        // 会话 Cookie 只随同站请求发送：挡住跨站表单/子资源导致的会话被
+        // 携带（CSRF 的第二道防线，第一道是 X-Requested-With + token 校验）。
+        // 要注意不能用 "strict"：面板从第三方 SSO / 卡网跳回时属于跨站导航，
+        // strict 会让 Cookie 不被带上，直接登录态丢失。
+        sameSite: "lax",
         secure: false
       },
       app

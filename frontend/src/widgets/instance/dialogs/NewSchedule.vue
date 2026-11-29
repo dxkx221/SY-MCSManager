@@ -12,8 +12,9 @@ import {
 import { MinusCircleOutlined, PlusCircleOutlined } from "@ant-design/icons-vue";
 import { Flex, notification } from "ant-design-vue";
 import dayjs from "dayjs";
-import _ from "lodash";
 import { h, reactive, ref } from "vue";
+import clone from "lodash/clone";
+import cloneDeep from "lodash/cloneDeep";
 
 const props = defineProps<{
   daemonId: string;
@@ -46,7 +47,7 @@ const emit = defineEmits(["getScheduleList"]);
 const open = ref(false);
 const openDialog = (task?: Schedule) => {
   newTask = reactive({
-    ..._.cloneDeep(defaultTask),
+    ...cloneDeep(defaultTask),
     ...task,
     count: Number(task?.count) === -1 ? "" : Number(task?.count)
   });
@@ -78,13 +79,13 @@ const defaultTask: ScheduleTaskForm = {
   count: 0,
   type: ScheduleCreateType.INTERVAL,
   time: "",
-  actions: [_.clone(defaultAction)],
+  actions: [clone(defaultAction)],
   weekend: [],
   cycle: ["0", "0", "0"],
   objTime: dayjs()
 };
 
-let newTask = reactive<ScheduleTaskForm>(_.cloneDeep(defaultTask));
+let newTask = reactive<ScheduleTaskForm>(cloneDeep(defaultTask));
 
 const create = {
   [ScheduleCreateType.INTERVAL]: (newTask: ScheduleTaskForm) => createTaskTypeInterval(newTask),
@@ -111,7 +112,7 @@ const submit = async () => {
       notification.success({
         message: editMode.value ? t("TXT_CODE_d3de39b4") : t("TXT_CODE_d28c05df")
       });
-      newTask = reactive(_.cloneDeep(defaultTask));
+      newTask = reactive(cloneDeep(defaultTask));
       open.value = false;
     }
   } catch (err: any) {
@@ -122,7 +123,7 @@ const submit = async () => {
 };
 
 const addEmptyAction = () => {
-  newTask.actions[newTask.actions.length] = _.clone(defaultAction);
+  newTask.actions[newTask.actions.length] = clone(defaultAction);
 };
 
 const delAction = (index: number) => {

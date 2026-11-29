@@ -30,38 +30,8 @@
   --status-neutral-soft: rgba(102, 87, 97, .09);
 }
 
-.app-dark-theme,
-.app-dark-extend-theme {
-  --text-primary: rgba(224, 232, 234, .86);
-  --text-secondary: rgba(204, 216, 219, .68);
-  --text-muted: rgba(188, 203, 206, .50);
-  --text-disabled: rgba(188, 203, 206, .32);
-  --accent-primary: #a996d6;
-  --accent-primary-hover: #c0afe8;
-  --accent-soft: rgba(169, 150, 214, .14);
-  --surface-card: rgba(12, 14, 28, .23);
-  --surface-inner: rgba(12, 16, 30, .16);
-  --surface-control: rgba(8, 10, 22, .27);
-  --surface-hover: rgba(169, 150, 214, .10);
-  --surface-elevated: rgba(10, 12, 25, .30);
-  --border-subtle: rgba(255, 255, 255, .13);
-  --border-default: rgba(184, 215, 219, .18);
-  --table-header-bg: rgba(12, 16, 30, .22);
-  --table-row-hover-bg: rgba(169, 150, 214, .10);
-  --status-success: #c58aa4;
-  --status-success-soft: rgba(197, 138, 164, .13);
-  --status-warning: #f0c879;
-  --status-warning-soft: rgba(230, 174, 73, .12);
-  --status-danger: #ff9b9b;
-  --status-danger-soft: rgba(239, 68, 68, .12);
-  --status-info: #aeb6d0;
-  --status-info-soft: rgba(174, 182, 208, .12);
-  --status-neutral: #c2ced0;
-  --status-neutral-soft: rgba(194, 206, 208, .09);
-}
-
 /* Text hierarchy */
-body:is(.app-light-theme,.app-light-extend-theme,.app-dark-theme,.app-dark-extend-theme) {
+body:is(.app-light-theme, .app-light-extend-theme) {
   color: var(--text-primary);
 
   :is(.ant-typography,.ant-card,.card-panel,.content-box,.inner-card-wrapper,.log-content,.status-text,.overview-item__value) {
@@ -86,7 +56,7 @@ body:is(.app-light-theme,.app-light-extend-theme,.app-dark-theme,.app-dark-exten
 }
 
 /* Canonical glass surfaces */
-body:is(.app-light-theme,.app-light-extend-theme,.app-dark-theme,.app-dark-extend-theme)
+body:is(.app-light-theme, .app-light-extend-theme)
 :is(.card-panel,.ant-card,.content-box,.inner-card-wrapper,.new-card-list,.left-menu,.action-btn-item) {
   background: var(--surface-card) !important;
   border-color: var(--border-subtle) !important;
@@ -94,8 +64,17 @@ body:is(.app-light-theme,.app-light-extend-theme,.app-dark-theme,.app-dark-exten
   -webkit-backdrop-filter: saturate(145%) blur(16px) !important;
 }
 
-/* Tables: cover normal, fixed, expanded, summary and empty states. */
-body:is(.app-light-theme,.app-light-extend-theme,.app-dark-theme,.app-dark-extend-theme) {
+/* Tables: cover normal,
+
+
+fixed,
+
+
+expanded,
+
+
+summary and empty states. */
+body:is(.app-light-theme, .app-light-extend-theme) {
   .ant-table,
   .ant-table-container,
   .ant-table-content,
@@ -142,7 +121,7 @@ body:is(.app-light-theme,.app-light-extend-theme,.app-dark-theme,.app-dark-exten
 }
 
 /* Controls and buttons */
-body:is(.app-light-theme,.app-light-extend-theme,.app-dark-theme,.app-dark-extend-theme) {
+body:is(.app-light-theme, .app-light-extend-theme) {
   :is(.ant-input,.ant-input-affix-wrapper,.ant-input-number,.ant-select-selector,.ant-picker,.ant-btn-default) {
     background: var(--surface-control) !important;
     color: var(--text-primary) !important;
@@ -162,7 +141,7 @@ body:is(.app-light-theme,.app-light-extend-theme,.app-dark-theme,.app-dark-exten
 }
 
 /* Status semantics: brand accent never replaces success/warning/danger. */
-body:is(.app-light-theme,.app-light-extend-theme,.app-dark-theme,.app-dark-extend-theme) {
+body:is(.app-light-theme, .app-light-extend-theme) {
   .color-success { color: var(--status-success) !important; }
   .color-warning { color: var(--status-warning) !important; }
   .color-danger, .ant-typography-danger { color: var(--status-danger) !important; }
@@ -176,7 +155,7 @@ body:is(.app-light-theme,.app-light-extend-theme,.app-dark-theme,.app-dark-exten
 }
 
 /* Brand interaction states. These intentionally override legacy purple/blue blocks. */
-body:is(.app-light-theme,.app-light-extend-theme,.app-dark-theme,.app-dark-extend-theme) {
+body:is(.app-light-theme, .app-light-extend-theme) {
   .ant-switch-checked,
   .ant-checkbox-checked .ant-checkbox-inner,
   .ant-radio-checked .ant-radio-inner::after,
@@ -214,7 +193,7 @@ body:is(.app-light-theme,.app-light-extend-theme,.app-dark-theme,.app-dark-exten
 
 /* Mobile surfaces: preserve the glass silhouette and rounded corners on narrow screens. */
 @media (max-width: 992px) {
-  body:is(.app-light-theme,.app-light-extend-theme,.app-dark-theme,.app-dark-extend-theme) {
+  body:is(.app-light-theme, .app-light-extend-theme) {
     .card-panel,
     .CardWrapper,
     .CardWrapper.card-panel,
@@ -253,7 +232,7 @@ body:is(.app-light-theme,.app-light-extend-theme,.app-dark-theme,.app-dark-exten
 }
 
 @media (max-width: 360px) {
-  body:is(.app-light-theme,.app-light-extend-theme,.app-dark-theme,.app-dark-extend-theme) {
+  body:is(.app-light-theme, .app-light-extend-theme) {
     .card-panel,
     .CardWrapper,
     .CardWrapper.card-panel { border-radius: 13px !important; }
@@ -262,7 +241,7 @@ body:is(.app-light-theme,.app-light-extend-theme,.app-dark-theme,.app-dark-exten
 }
 
 /* Personal profile dialog: remove the legacy white API-key slab. */
-body:is(.app-light-theme,.app-light-extend-theme,.app-dark-theme,.app-dark-extend-theme) {
+body:is(.app-light-theme, .app-light-extend-theme) {
   .myself-info-dialog {
     .ant-modal-header,
     .ant-modal-body { background: transparent !important; }
@@ -288,7 +267,7 @@ body:is(.app-light-theme,.app-light-extend-theme,.app-dark-theme,.app-dark-exten
 }
 
 /* Elevated overlays */
-body:is(.app-light-theme,.app-light-extend-theme,.app-dark-theme,.app-dark-extend-theme)
+body:is(.app-light-theme, .app-light-extend-theme)
 :is(.ant-modal-content,.ant-drawer-content,.ant-dropdown-menu,.ant-popover-inner,.ant-select-dropdown,.ant-picker-panel-container,.ant-notification-notice) {
   background: var(--surface-elevated) !important;
   color: var(--text-primary) !important;

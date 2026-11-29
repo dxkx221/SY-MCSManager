@@ -191,7 +191,15 @@ const isEN = () => {
 };
 
 const $t = (...args: any[]): string => {
-  return (i18n.global.t as Function)(...args);
+  // i18n 实例是 initI18n() 里 await 动态 import 语言包之后才赋值的，
+  // 而 router.ts 在模块顶层就用 t() 生成路由名 —— 一旦时序抢先，
+  // 原来的写法会直接读 undefined.global 抛错，整页白屏或路由名全部变空。
+  // 这里兜底：实例没准备好时原样返回 key，至少不会崩、也不会丢名字。
+  const instance = i18n as I18n | undefined;
+  if (!instance || !instance.global || typeof instance.global.t !== "function") {
+    return String(args[0] ?? "");
+  }
+  return (instance.global.t as Function)(...args);
 };
 const t = $t;
 

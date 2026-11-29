@@ -4,14 +4,37 @@
     <meta charset="UTF-8" />
     <meta http-equiv="X-UA-Compatible" content="IE=Edge" />
     <meta name="renderer" content="webkit" />
+    <!--
+      viewport-fit=cover 是 iOS 刘海屏 / 灵动岛 / 底部指示条适配的前提：
+      没有它，CSS 里的 env(safe-area-inset-*) 在 iOS 上恒为 0，
+      所有安全区内边距都会失效，顶栏文字会被状态栏压住、
+      底部悬浮按钮会贴到 Home 指示条上。
+    -->
     <meta
       name="viewport"
-      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+    <!--
+      iOS 会把数字串自动识别成电话号码并染成蓝色链接，
+      终端输出 / 日志里的端口号、版本号、时间戳都会被误判，
+      这里整体关掉自动识别。
+    -->
+    <meta name="format-detection" content="telephone=no, email=no, address=no" />
+    <!-- 添加到主屏幕后以独立 App 方式全屏运行，而不是套一层 Safari 界面 -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <!-- black-translucent 会让状态栏文字变白，在本面板的浅色主题下看不清，
+         改用 default：状态栏独立占位、深色文字，与浅色界面一致。 -->
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="MCSM" />
     <meta name="theme-color" content="#EEF4F7" />
 
-    <link rel="icon" href="/favicon.ico" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="alternate icon" href="/favicon.ico" />
+    <!-- iOS 添加到主屏幕用 apple-touch-icon（180×180），缺失时会退化成网页截图。
+         该 PNG 已由 favicon 合成到 #EEF4F7 底色上：iOS 会把透明区渲染成黑色。 -->
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <title>MCSManager Panel</title>
 
     <style>
@@ -40,18 +63,10 @@
         --ant-link-color: #ad4968 !important;
       }
 
-      html.loading-dark {
-        --loading-accent: #b8a7db;
-        --loading-accent-strong: #9b87c7;
-        --loading-text: #eeeaf6;
-        --loading-surface: rgba(18, 24, 42, 0.24);
-        --loading-border: rgba(225, 216, 245, 0.26);
-      }
-
       #before-app-mounted {
         background:
           linear-gradient(90deg, rgba(239, 246, 249, 0.9), rgba(246, 250, 252, 0.62)),
-          url("/src/assets/anime-bg-light.jpg") center / cover no-repeat;
+          url("/assets/anime-bg-loading-light.jpg") center / cover no-repeat;
         color: var(--loading-text);
         position: fixed;
         inset: 0;
@@ -63,8 +78,8 @@
         opacity: 1;
         transform: scale(1);
         transition:
-          opacity 0.28s ease,
-          transform 0.28s ease;
+          opacity 0.38s ease,
+          transform 0.38s ease;
       }
 
       #before-app-mounted.is-hiding {
@@ -257,20 +272,6 @@
         box-shadow: 0 4px 14px rgba(200, 95, 126, 0.25);
       }
 
-      html.loading-dark #before-app-mounted {
-        background:
-          linear-gradient(135deg, rgba(4, 9, 24, 0.34), rgba(22, 15, 43, 0.28)),
-          url("./assets/anime-bg-dark-d40ad605.jpg") center / cover no-repeat;
-      }
-
-      html.loading-dark #before-app-mounted::before {
-        background: radial-gradient(circle, rgba(184, 167, 219, 0.26), transparent 66%);
-      }
-
-      html.loading-dark #before-app-mounted::after {
-        background: radial-gradient(circle, rgba(217, 141, 184, 0.2), transparent 68%);
-      }
-
       @media (max-width: 520px) {
         #before-app-mounted {
           padding: max(18px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
@@ -278,28 +279,35 @@
         }
       }
 
-      /* 应用主题由 src/assets 下的双主题样式统一管理；这里只保留挂载前加载界面。 */
+      /* 挂载前的加载界面样式；应用已固定为浅色主题。 */
     </style>
 
     <script>
-      (function () {
-        try {
-          var theme = Number(localStorage.getItem("THEME_KEY"));
-          var dark = theme === 2 || (theme === 0 && window.matchMedia("(prefers-color-scheme: dark)").matches);
-          document.documentElement.classList.toggle("loading-dark", dark);
-        } catch (_) {}
-      })();
-    </script>
-
-    <script>
       (function (window) {
-      window.closeLoadingContainer = function () {
+        // 静态资源已经本地/边缘缓存，真实加载常常不到 200ms。
+        // 不加最小停留的话，加载界面会变成一闪而过的白光，比没有还刺眼。
+        // 900ms 内完成加载时，先把加载界面完整展示完再淡出。
+        var LOADING_MIN_VISIBLE_MS = 900;
+        var LOADING_FADE_MS = 380;
+        var loadingShownAt = window.performance && performance.now ? performance.now() : Date.now();
+        var loadingClosing = false;
+
+        window.closeLoadingContainer = function () {
           var container = document.getElementById("before-app-mounted");
           if (!container) return;
-          container.classList.add("is-hiding");
+          if (loadingClosing) return;
+          loadingClosing = true;
+
+          var now = window.performance && performance.now ? performance.now() : Date.now();
+          var remain = LOADING_MIN_VISIBLE_MS - (now - loadingShownAt);
+          if (remain < 0) remain = 0;
+
           window.setTimeout(function () {
-            if (container) container.setAttribute("style", "display:none");
-          }, 280);
+            container.classList.add("is-hiding");
+            window.setTimeout(function () {
+              if (container) container.setAttribute("style", "display:none");
+            }, LOADING_FADE_MS);
+          }, remain);
         };
 
         window.setLoadingTitle = function (title) {
@@ -320,6 +328,41 @@
           errorMessage.textContent = error;
           errorBox.classList.add("show");
         };
+      })(window);
+    </script>
+    <!--
+      首屏公开接口预取。
+      这几个 GET 是渲染登录页必需的，原来要等 JS 下载、解析、挂载之后才逐个发，
+      于是 3 个串行往返全落在"加载界面还亮着"的那段时间里。
+      放到这里，它们和 JS 下载/解析完全重叠，等于白送。
+      apiService.sendRequest() 会优先复用这份响应；取不到或非 200 就照常发请求。
+    -->
+    <script>
+      (function (window) {
+        var urls = [
+          "/api/auth/status",
+          "/api/overview/layout",
+          "/api/auth/",
+          "/api/auth/login_info",
+          "/api/auth/register_status",
+          "/api/auth/sso/config"
+        ];
+        var registry = {};
+        window.__mcsPrefetch = registry;
+        for (var i = 0; i < urls.length; i++) {
+          (function (url) {
+            registry[url] = fetch(url, {
+              credentials: "same-origin",
+              headers: { "X-Requested-With": "XMLHttpRequest" }
+            })
+              .then(function (res) {
+                return res.json();
+              })
+              .catch(function () {
+                return null;
+              });
+          })(urls[i]);
+        }
       })(window);
     </script>
   </head>

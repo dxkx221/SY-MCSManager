@@ -16,6 +16,7 @@ import EventEmitter from "eventemitter3";
 import type { Socket } from "socket.io-client";
 import { computed, onMounted, onUnmounted, ref, unref } from "vue";
 import { makeSocketIo } from "./useSocketIo";
+import { TYPE_WEB_SHELL } from "./useInstance";
 import { createTerminalHistoryReplayGate } from "./terminalHistoryReplayGate";
 
 export const TERM_COLOR = {
@@ -215,45 +216,104 @@ export function useTerminal() {
     });
   };
 
+  // ---- 手机端触摸：滑动滚动 + 长按选择 ----
+  //
+  // 原实现在 touchstart 里无条件 preventDefault()，等于把整个手势的默认行为
+  // 取消掉了；而 .xterm-viewport 本身是 overflow-y:scroll 的，滚动能力是被
+  // 这里拦掉的 —— 所以手机上根本滑不动终端历史。
+  //
+  // 改成按手势类型分流：
+  //   · 上下滑动 —— 完全不拦截，交给浏览器原生滚动终端回滚区
+  //   · 轻点     —— 模拟一次点击，让 xterm 聚焦并唤起软键盘
+  //   · 长按后拖 —— 才进入选择模式，此时拦截并模拟鼠标拖选
+  const dispatchTouchMouse = (target: EventTarget | null, type: string, touch: Touch) => {
+    if (!target) return;
+    target.dispatchEvent(
+      new MouseEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        view: window,
+        detail: 1,
+        screenX: touch.screenX,
+        screenY: touch.screenY,
+        clientX: touch.clientX,
+        clientY: touch.clientY,
+        ctrlKey: false,
+        altKey: false,
+        shiftKey: false,
+        metaKey: false,
+        button: 0,
+        relatedTarget: null
+      })
+    );
+  };
+
+  const LONG_PRESS_MS = 350;
+  const MOVE_TOLERANCE = 6;
+  let touchStartX = 0;
+  let touchStartY = 0;
+  let touchMoved = false;
+  let touchSelecting = false;
+  let longPressTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const clearLongPress = () => {
+    if (longPressTimer) clearTimeout(longPressTimer);
+    longPressTimer = undefined;
+  };
+
   const touchHandler = (event: TouchEvent) => {
-    const touches = event.changedTouches;
-    const first = touches[0];
+    const touch = event.changedTouches[0];
+    if (!touch) return;
+    const target = touch.target;
 
-    let type = "";
     switch (event.type) {
-      case "touchstart":
-        type = "mousedown";
+      case "touchstart": {
+        touchStartX = touch.clientX;
+        touchStartY = touch.clientY;
+        touchMoved = false;
+        touchSelecting = false;
+        clearLongPress();
+        // 长按期间没有明显位移才进入选择模式。
+        // 这里绝不能 preventDefault，否则浏览器判定手势被消费，滚动直接失效。
+        longPressTimer = setTimeout(() => {
+          longPressTimer = undefined;
+          if (touchMoved) return;
+          touchSelecting = true;
+          dispatchTouchMouse(target, "mousedown", touch);
+        }, LONG_PRESS_MS);
         break;
-      case "touchmove":
-        type = "mousemove";
+      }
+      case "touchmove": {
+        const dx = Math.abs(touch.clientX - touchStartX);
+        const dy = Math.abs(touch.clientY - touchStartY);
+        if (!touchSelecting) {
+          if (dx > MOVE_TOLERANCE || dy > MOVE_TOLERANCE) {
+            touchMoved = true;
+            clearLongPress();
+          }
+          // 交还给浏览器做原生滚动
+          return;
+        }
+        if (event.cancelable) event.preventDefault();
+        dispatchTouchMouse(target, "mousemove", touch);
         break;
+      }
       case "touchend":
-        type = "mouseup";
+      case "touchcancel": {
+        clearLongPress();
+        if (touchSelecting) {
+          dispatchTouchMouse(target, "mouseup", touch);
+          touchSelecting = false;
+        } else if (!touchMoved && event.type === "touchend") {
+          // 轻点：补一次完整点击，xterm 才会聚焦并唤起软键盘
+          dispatchTouchMouse(target, "mousedown", touch);
+          dispatchTouchMouse(target, "mouseup", touch);
+          dispatchTouchMouse(target, "click", touch);
+        }
         break;
+      }
       default:
-        return;
-    }
-
-    const mouseEvent = new MouseEvent(type, {
-      bubbles: true,
-      cancelable: true,
-      view: window,
-      detail: 1,
-      screenX: first.screenX,
-      screenY: first.screenY,
-      clientX: first.clientX,
-      clientY: first.clientY,
-      ctrlKey: false,
-      altKey: false,
-      shiftKey: false,
-      metaKey: false,
-      button: 0,
-      relatedTarget: null
-    });
-
-    first.target.dispatchEvent(mouseEvent);
-    if (type === "mousedown") {
-      event.preventDefault();
+        break;
     }
   };
 
@@ -264,10 +324,12 @@ export function useTerminal() {
     terminalRootElement = element;
 
     // init touch handler
-    element.addEventListener("touchstart", touchHandler, true);
-    element.addEventListener("touchmove", touchHandler, true);
-    element.addEventListener("touchend", touchHandler, true);
-    element.addEventListener("touchcancel", touchHandler, true);
+    // touchstart 用 passive 提高滚动流畅度（这一层不再 preventDefault）；
+    // touchmove 必须 passive:false，选择模式下要能拦住页面滚动。
+    element.addEventListener("touchstart", touchHandler, { capture: true, passive: true });
+    element.addEventListener("touchmove", touchHandler, { capture: true, passive: false });
+    element.addEventListener("touchend", touchHandler, { capture: true, passive: true });
+    element.addEventListener("touchcancel", touchHandler, { capture: true, passive: true });
 
     // Keep the runtime console readable under business/light themes.
     // The previous transparent background inherited the page's pale background,
@@ -285,7 +347,11 @@ export function useTerminal() {
         selectionBackground: "#4a4a4a"
       },
       allowProposedApi: true,
-      allowTransparency: false
+      allowTransparency: false,
+      // Alt/Option + 点击会让 xterm 通过发送方向键把光标挪到点击处。
+      // 在手机上是"滑动/点一下终端"就会触发，游戏服务端不认方向键，
+      // 这些序列会被 PTY 原样回显成 ^[[A / ^[[B 之类的乱码，直接关掉。
+      altClickMovesCursor: false
     });
     fitAddon = new FitAddon();
     term.loadAddon(fitAddon);
@@ -308,6 +374,35 @@ export function useTerminal() {
 
     // If text is selected, copy it. Otherwise, fallback to default behavior.
     term.attachCustomKeyEventHandler((arg) => {
+      // 方向键 / PageUp / PageDown 不再发给进程（游戏服务端不消费，
+      // PTY 会原样回显成 ^[[A 这类乱码），改为滚动控制台输出，
+      // 让按键至少有可见反馈。明确是交互式 shell 的实例保留原行为。
+      const isInteractiveShell =
+        state.value?.config?.type === TYPE_WEB_SHELL;
+      const isPlainKey = !arg.ctrlKey && !arg.altKey && !arg.metaKey;
+      if (arg.type === "keydown" && isPlainKey && !isInteractiveShell) {
+        switch (arg.key) {
+          case "ArrowUp":
+            arg.preventDefault();
+            term.scrollLines(-1);
+            return false;
+          case "ArrowDown":
+            arg.preventDefault();
+            term.scrollLines(1);
+            return false;
+          case "PageUp":
+            arg.preventDefault();
+            term.scrollPages(-1);
+            return false;
+          case "PageDown":
+            arg.preventDefault();
+            term.scrollPages(1);
+            return false;
+          default:
+            break;
+        }
+      }
+
       if (arg.type === "keydown" && arg.ctrlKey && arg.code === "KeyC") {
         const selection = term.getSelection();
         if (selection) {
@@ -348,6 +443,30 @@ export function useTerminal() {
         state.value?.status === INSTANCE_STATUS_CODE.STOPPED
       ) {
         return;
+      }
+
+      // ---- 过滤纯转义序列，避免控制台里冒出 ^[[A 这类"神秘符号" ----
+      //
+      // 背景：终端是直接往真实伪终端（PTY）写字节的，PTY 默认开启 ECHO，
+      // 写进去的控制字符会被内核原样回显，方向键就成了 ^[[A / ^[[B。
+      // 游戏服务端（Minecraft / Steam 等）的控制台并不是行编辑器，
+      // 根本不会消费这些序列，结果就是屏幕上多出一堆乱码。
+      //
+      // 判定：整段数据只是一个 CSI/SS3 转义序列（方向键、Home/End、
+      // PgUp/PgDn、F1–F12、鼠标上报、焦点上报、设备属性应答等）就直接丢弃。
+      //
+      // 只有明确是交互式 shell 的实例（universal/web_shell）保留方向键，
+      // 其它一律过滤：线上的通用（universal）实例跑的其实是 NapCat、游戏
+      // 服务端这类程序，没有一个是行编辑器，方向键只会被回显成乱码。
+      // 注意：Alt+字母 是 "\x1b" + 普通字符、Esc 单键是单个 "\x1b"，
+      // 都不匹配下面的模式，不会被误伤；括号粘贴标记单独保留。
+      const isInteractiveShell = state.value?.config?.type === TYPE_WEB_SHELL;
+      if (!isInteractiveShell) {
+        const isPureEscape = /^\x1b(?:\[[0-9;?<>]*[A-Za-z~]|O[0-9A-Za-z])$/.test(data);
+        const isPasteMarker = data === "\x1b[200~" || data === "\x1b[201~";
+        if (isPureEscape && !isPasteMarker) {
+          return;
+        }
       }
 
       if (data !== "\x03") {

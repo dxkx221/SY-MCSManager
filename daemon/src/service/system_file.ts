@@ -1,9 +1,10 @@
 import fs from "fs-extra";
 import iconv from "iconv-lite";
 import { ProcessWrapper } from "mcsmanager-common";
+import StreamZip from "node-stream-zip";
 import os from "os";
 import path from "path";
-import { compress, decompress } from "../common/compress";
+import { compress, decompress, listArchiveEntries } from "../common/compress";
 import { globalConfiguration } from "../entity/config";
 import { $t, i18next } from "../i18n";
 import { normalizedJoin } from "../tools/filepath";
@@ -58,7 +59,12 @@ export default class FileManager {
 
     let finalPath = "";
     if (path.normalize(fileName).indexOf(topAbsolutePath) === 0) {
-      finalPath = fileName;
+      // 关键：必须返回归一化后的路径，不能返回调用方传进来的原始字符串。
+      // 旧实现返回原始字符串（如 "<workspace>/link/../x"，其中 link 是指向
+      // /etc 的软链）：词法校验看到的是归一化后的 "<workspace>/x"（合法），
+      // 但真正交给 fs 的是原始串，内核解析软链后 ".." 会把路径带到工作区
+      // 之外 —— 即"软链 + .."逃逸。上游在 10.18+ 改为返回归一化路径。
+      finalPath = path.normalize(fileName);
     } else if (os.platform() === "win32") {
       const reg = new RegExp("^[A-Za-z]{1}:[\\\\/]{1}");
       if (reg.test(this.cwd)) {
@@ -263,7 +269,91 @@ export default class FileManager {
     if (!code) code = this.fileCode;
     if (!this.check(sourceZip) || !this.checkPath(destDir)) throw new Error(ERROR_MSG_01);
     this.zipFileCheck(this.toAbsolutePath(sourceZip));
-    return await decompress(this.toAbsolutePath(sourceZip), this.toAbsolutePath(destDir), code);
+    const absSource = this.toAbsolutePath(sourceZip);
+    const absDest = this.toAbsolutePath(destDir);
+
+    // Zip-Slip 防护：解压前先读出压缩包内的全部条目，只要任何一条会写到
+    // 目标目录之外就整包拒绝。旧实现直接解压，压缩包里的 "../../etc/cron.d/x"
+    // 或指向目录外的软链可以写到实例目录之外（节点进程通常是 root）。
+    const archiveEntries = await this.getArchiveEntries(absSource);
+    if (this.hasZipSlip(absDest, archiveEntries)) throw new Error(ERROR_MSG_01);
+
+    return await decompress(absSource, absDest, code);
+  }
+
+  /**
+   * 读取压缩包条目清单（含软链目标）。
+   * zip 用 node-stream-zip 读取；非 zip（7z/tar 等）退回 7zip 列表。
+   */
+  private async getArchiveEntries(
+    absSource: string
+  ): Promise<Array<{ name: string; isDirectory: boolean; linkTarget?: string }>> {
+    const zip = new StreamZip.async({ file: absSource });
+    let archiveEntries: Array<{ name: string; isDirectory: boolean; linkTarget?: string }>;
+    try {
+      const zipEntries = Object.values(await zip.entries());
+      archiveEntries = [];
+      for (const zipEntry of zipEntries) {
+        const entry: { name: string; isDirectory: boolean; linkTarget?: string } = {
+          name: zipEntry.name,
+          isDirectory: zipEntry.isDirectory
+        };
+        // Unix 生成的 zip 用高位属性 (S_IFLNK) 标记软链，链接目标存在条目数据里。
+        // 软链目标必须参与包含校验，读不出来就按失败处理（fail closed）。
+        if (!zipEntry.isDirectory && ((zipEntry.attr >>> 16) & 0xf000) === 0xa000) {
+          let target: Buffer;
+          try {
+            target = await zip.entryData(zipEntry.name);
+          } catch {
+            throw new Error(ERROR_MSG_01);
+          }
+          entry.linkTarget = target.toString("utf8");
+        }
+        archiveEntries.push(entry);
+      }
+    } catch (err: any) {
+      const reason = String(err?.message);
+      if (reason.includes("Malicious entry")) throw new Error(ERROR_MSG_01);
+      if (reason !== "Bad archive" && reason !== "Archive read error") throw err;
+
+      // 非 zip 格式：交给 7zip 列出条目
+      archiveEntries = await listArchiveEntries(absSource);
+    } finally {
+      await zip.close().catch(() => {});
+    }
+    return archiveEntries;
+  }
+
+  /**
+   * 只要有任何条目可能写到解压目录之外，就拒绝整个压缩包。
+   * 规则刻意从严（宁可误拒合法软链，也不放过软链链式逃逸）。
+   */
+  private hasZipSlip(
+    absDest: string,
+    archiveEntries: Array<{ name: string; isDirectory: boolean; linkTarget?: string }>
+  ): boolean {
+    const destRoot = resolveRealPath(absDest) ?? absDest;
+
+    for (const entry of archiveEntries) {
+      const segments = entry.name.split(/[\\/]/).filter(Boolean);
+      // 规则一：条目名不得向上穿越
+      if (segments.includes("..")) return true;
+
+      // 规则二：软链目标不得向上穿越或逃逸到解压目录之外
+      if (entry.linkTarget) {
+        const targetSegs = entry.linkTarget.split(/[\\/]/).filter(Boolean);
+        if (targetSegs.includes("..")) return true;
+
+        const rawTarget = path.isAbsolute(entry.linkTarget)
+          ? entry.linkTarget
+          : path.join(absDest, entry.name, "..", entry.linkTarget);
+        const resolved = resolveRealPath(rawTarget);
+        if (!resolved) return true;
+        const rel = path.relative(destRoot, resolved);
+        if (rel === ".." || rel.startsWith(".." + path.sep) || path.isAbsolute(rel)) return true;
+      }
+    }
+    return false;
   }
 
   async zip(sourceZip: string, files: string[], code?: string) {

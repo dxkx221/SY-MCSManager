@@ -93,6 +93,12 @@ const {
   showImage
 } = useFileManager(instanceId, daemonId);
 
+/** 清空文件名搜索并重新拉取当前目录，配合空状态里的"重置筛选条件"按钮 */
+const clearFileSearch = () => {
+  operationForm.value.name = "";
+  handleSearchChange();
+};
+
 const { openRightClickMenu } = useRightClickMenu();
 
 const isShowDiskList = computed(
@@ -691,7 +697,7 @@ onUnmounted(() => {
                 <a-typography-text :ellipsis="true" :content="dTask.path.split(/[\\/]/).pop()" />
                 <close-outlined
                   v-if="dTask.status === 0"
-                  style="margin-left: 5px; cursor: pointer; color: #ff4d4f"
+                  style="margin-left: 5px; cursor: pointer; color: var(--color-red-5)"
                   type="button"
                   @click="stopDownloadFileFromUrl(dTask.taskId)"
                 />
@@ -752,6 +758,30 @@ onUnmounted(() => {
                     handleTableChange({ current: e.current || 0, pageSize: e.pageSize || 0 })
                 "
               >
+                <!--
+                  目录为空和“搜索没匹配到”是两回事：前者要让用户知道目录确实是空的，
+                  后者要给出清空搜索的出路，否则很容易被当成加载失败。
+                -->
+                <template #emptyText>
+                  <div class="file-empty-state">
+                    <FolderOutlined class="file-empty-icon" />
+                    <div class="file-empty-title">
+                      {{
+                        operationForm.name
+                          ? t("TXT_CODE_NO_SEARCH_RESULT")
+                          : t("TXT_CODE_1e0b63b6")
+                      }}
+                    </div>
+                    <a-button
+                      v-if="operationForm.name"
+                      class="mt-12"
+                      @click="clearFileSearch"
+                    >
+                      {{ t("TXT_CODE_880fedf7") }}
+                    </a-button>
+                  </div>
+                </template>
+
                 <template #bodyCell="{ column, record }">
                   <template v-if="column.key === 'name'">
                     <a-button
@@ -925,6 +955,29 @@ onUnmounted(() => {
 
   &:hover {
     color: var(--accent-primary, var(--color-primary));
+  }
+}
+
+/* 文件列表空状态：区分“空目录”与“搜索无结果”，后者给一键清空搜索 */
+.file-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 16px;
+  text-align: center;
+
+  .file-empty-icon {
+    font-size: 36px;
+    margin-bottom: 10px;
+    color: var(--color-gray-6);
+    opacity: 0.7;
+  }
+
+  .file-empty-title {
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--color-gray-8);
   }
 }
 

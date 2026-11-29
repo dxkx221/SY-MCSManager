@@ -55,6 +55,7 @@ const formatDate = (date: string) => {
     </Flex>
     <div v-else class="search-results-table">
       <a-table
+              :scroll="{ x: 'max-content' }"
         :loading="loading"
         :data-source="dataSource"
         :columns="columns"
@@ -62,6 +63,14 @@ const formatDate = (date: string) => {
         row-key="id"
         size="middle"
       >
+        <!-- 远端搜索无结果 -->
+        <template #emptyText>
+          <div class="mod-empty-state">
+            <SearchOutlined class="mod-empty-icon" />
+            <div class="mod-empty-title">{{ t("TXT_CODE_NO_SEARCH_RESULT") }}</div>
+          </div>
+        </template>
+
         <template #headerCell="{ column }">
           <span v-if="column.title" class="font-bold">{{ column.title }}</span>
         </template>
@@ -89,19 +98,6 @@ const formatDate = (date: string) => {
                 :title="record.description"
               >
                 {{ record.description }}
-              </div>
-            </div>
-          </template>
-          <template v-if="column.key === 'version'">
-            <div
-              class="flex flex-col items-start justify-center overflow-hidden"
-              style="min-width: 0"
-            >
-              <div
-                class="font-bold text-xs text-amber-600 dark:text-amber-400 truncate w-full font-mono whitespace-nowrap"
-                :title="record.version_number"
-              >
-                {{ record.version_number || t("TXT_CODE_UNKNOWN_VERSION") }}
               </div>
               <div class="text-[9px] opacity-40 truncate w-full text-left whitespace-nowrap">
                 {{ formatDate(record.updated) }}
@@ -160,3 +156,28 @@ const formatDate = (date: string) => {
     </div>
   </div>
 </template>
+
+<style lang="scss" scoped>
+/* 模组列表空状态：统一图标 + 说明的排版，避免只剩一行默认“暂无数据” */
+.mod-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 16px;
+  text-align: center;
+
+  .mod-empty-icon {
+    font-size: 34px;
+    margin-bottom: 10px;
+    color: var(--color-gray-6);
+    opacity: 0.7;
+  }
+
+  .mod-empty-title {
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--color-gray-8);
+  }
+}
+</style>

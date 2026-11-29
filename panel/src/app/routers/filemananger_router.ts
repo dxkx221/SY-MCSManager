@@ -10,6 +10,7 @@ import { timeUuid } from "../service/password";
 import { hasInstancePermissionByUuid, isTopPermissionByUuid } from "../service/permission_service";
 import RemoteRequest from "../service/remote_command";
 import RemoteServiceSubsystem from "../service/remote_service";
+import { checkSafeUrl } from "../utils/url";
 import { systemConfig } from "../setting";
 
 const router = new Router({ prefix: "/files" });
@@ -263,6 +264,14 @@ router.post(
       const instanceUuid = String(ctx.query.uuid);
       const url = String(ctx.request.body.url);
       const fileName = String(ctx.request.body.file_name);
+
+      // SSRF 防护（第一道）：daemon 侧的 checkSafeUrl 历史上只做字符串匹配、
+      // 不解析 DNS，攻击者用"解析到 127.0.0.1 / 169.254.169.254 的域名"
+      // 即可绕过，让节点去拉内网或云元数据。面板侧这个校验会真实解析 DNS
+      // 并拒绝内网落点，且不依赖 daemon 重启，能立刻生效。
+      if (!(await checkSafeUrl(url))) {
+        throw new Error("不允许下载该地址（仅支持公网 http/https 链接）");
+      }
 
       const remoteService = RemoteServiceSubsystem.getInstance(daemonId);
       if (!remoteService) throw new Error($t("TXT_CODE_dd559000") + ` Daemon ID: ${daemonId}`);

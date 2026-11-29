@@ -5,9 +5,9 @@ import { useAppStateStore } from "@/stores/useAppStateStore";
 import type { InstanceDetail, NodeStatus } from "@/types";
 import type { BaseUserInfo, UserInstance } from "@/types/user";
 import { SearchOutlined } from "@ant-design/icons-vue";
-import { debounce } from "lodash";
 import { computed, h, onBeforeUnmount, ref, watch } from "vue";
 import { useRouter } from "vue-router";
+import debounce from "lodash/debounce";
 
 type SearchKind = "route" | "node" | "instance" | "user";
 interface SearchResult {

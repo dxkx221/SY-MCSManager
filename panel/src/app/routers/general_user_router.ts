@@ -127,10 +127,15 @@ router.post(
   }
 );
 
-// [Public Permission]
+// [Low-level Permission]
+// 用户名 → uuid 查询。
+//
+// 曾经是公开接口（token:false, level:null），等于给攻击者一个免费的账号
+// 存在性探测器和用户名收集器 —— 渗透脚本正是拿它先枚举出真实用户，再去
+// 撞库/爆破。协作邀请本身就是登录后的操作，收归登录用户即可，不影响功能。
 router.get(
   "/query_username",
-  permission({ token: false, level: null }),
+  permission({ level: ROLE.USER }),
   validator({
     query: { username: String }
   }),

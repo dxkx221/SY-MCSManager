@@ -21,7 +21,6 @@
 
 <script setup lang="ts">
 import { t } from "@/lang/i18n";
-import { useAppConfigStore } from "@/stores/useAppConfigStore";
 import { nextTick, onMounted, ref } from "vue";
 import { useIframeEventListener, type IframeBoxEmits, type IframeBoxProps } from "./config";
 
@@ -35,7 +34,6 @@ const emit = defineEmits<IframeBoxEmits>();
 const iframeRef = ref<HTMLIFrameElement | null>(null);
 const error = ref<string>("");
 const iframeSrc = ref<string>("");
-const { isDarkTheme } = useAppConfigStore();
 
 useIframeEventListener(iframeRef);
 
@@ -53,7 +51,7 @@ const handleError = (err: any) => {
 };
 
 const generateIframeAddr = () => {
-  return `${props.src}?theme=${isDarkTheme.value ? "dark" : "light"}&t=${Date.now()}`;
+  return `${props.src}?theme=${"light"}&t=${Date.now()}`;
 };
 
 // 重新加载iframe

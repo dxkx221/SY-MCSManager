@@ -23,7 +23,13 @@ onMounted(load);
     <div class="page-intro"><div><span class="eyebrow"><NotificationOutlined /> NOTICE BOARD</span><h2>平台公告</h2><p>重要通知、服务动态与更新记录都在这里。</p></div><a-button @click="load" :loading="loading">刷新</a-button></div>
     <a-spin :spinning="loading"><a-empty v-if="!visibleItems.length" description="暂无公告" /><div v-else class="announcement-list">
       <article v-for="item in visibleItems" :key="item.id" class="announcement-item"><div class="item-line" /><div class="item-main">
-        <div class="item-heading"><div><a-tag :class="item.active ? 'status-tag-active' : 'status-tag-disabled'">{{ item.active ? "发布中" : "已停用" }}</a-tag><span class="item-time">{{ formatTime(item.createdAt) }} · {{ item.publisher }}</span></div><div v-if="isAdmin" class="admin-actions"><span>{{ item.active ? "启用" : "停用" }}</span><a-switch :checked="item.active" @change="(value: any) => toggleActive(item, Boolean(value))" /><a-button danger type="text" @click="remove(item)"><DeleteOutlined /></a-button></div></div>
+        <div class="item-heading"><div><a-tag :class="item.active ? 'status-tag-active' : 'status-tag-disabled'">{{ item.active ? "发布中" : "已停用" }}</a-tag><span class="item-time">{{ formatTime(item.createdAt) }} · {{ item.publisher }}</span></div><div v-if="isAdmin" class="admin-actions"><span>{{ item.active ? "启用" : "停用" }}</span><a-switch :checked="item.active" @change="(value: any) => toggleActive(item, Boolean(value))" /><a-button
+                danger
+                type="text"
+                aria-label="删除公告"
+                title="删除公告"
+                @click="remove(item)"
+              ><DeleteOutlined /></a-button></div></div>
         <h3>{{ item.title }}</h3><div class="content">{{ item.content }}</div>
       </div></article>
     </div></a-spin>

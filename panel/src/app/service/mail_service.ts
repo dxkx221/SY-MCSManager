@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { systemConfig } from "../setting";
 import { logger } from "./log";
 
@@ -5,7 +6,16 @@ import { logger } from "./log";
 interface CodeEntry {
   code: string;
   expiresAt: number;
+  // 已尝试校验的次数。超过上限即作废，防止 6 位验证码被暴力枚举。
+  attempts: number;
+  // 最近一次发送时间，用于发码冷却
+  sentAt: number;
 }
+
+/** 单个验证码允许的最大错误次数，超过即作废、必须重新发码 */
+const MAX_CODE_ATTEMPTS = 5;
+/** 同一邮箱两次发码之间的最小间隔 */
+const CODE_RESEND_COOLDOWN_MS = 60 * 1000;
 
 class MailService {
   private codeStore: Map<string, CodeEntry> = new Map();
@@ -41,11 +51,50 @@ class MailService {
   storeCode(email: string, code: string): void {
     this.codeStore.set(email, {
       code,
-      expiresAt: Date.now() + 5 * 60 * 1000 // 5 minutes
+      expiresAt: Date.now() + 5 * 60 * 1000, // 5 minutes
+      attempts: 0,
+      sentAt: Date.now()
     });
   }
 
-  // Verify a code for an email
+  /**
+   * 只占用冷却窗口、不发码。
+   *
+   * 用途：让"邮箱不存在"和"邮箱存在"两条分支在**发送冷却**上表现完全一致。
+   * 否则会出现这样一个存在性探针：不存在的邮箱怎么发都返回成功，而存在的邮箱
+   * 第二次发码会返回"发送过于频繁" —— 攻击者只要连发两次就能确认账号是否存在
+   * （统一成功响应的做法会被这一步完全绕过）。渗透工具正是踩到冷却才停下的。
+   */
+  markCooldown(email: string): void {
+    this.codeStore.set(email, {
+      // 空码 + 已过期：既占住 sentAt 冷却，又不可能被 verifyCode 命中
+      code: "",
+      expiresAt: 0,
+      attempts: 0,
+      sentAt: Date.now()
+    });
+  }
+
+  /**
+   * 是否处于发码冷却期。
+   * 没有冷却的话，攻击者可以无限触发发信 —— 既是邮件轰炸，也会烧掉
+   * 自建 SMTP 的发送配额（对方渗透脚本里就有"自动重发码"这一步）。
+   */
+  isInCooldown(email: string, cooldownMs: number = CODE_RESEND_COOLDOWN_MS): boolean {
+    const entry = this.codeStore.get(email);
+    if (!entry) return false;
+    return Date.now() - entry.sentAt < cooldownMs;
+  }
+
+  /**
+   * Verify a code for an email.
+   *
+   * 安全要点（旧实现两个漏洞）：
+   *   1. 旧版猜错既不计次也不作废 —— 6 位验证码在 5 分钟有效期内可以无限次
+   *      枚举，配合公开的 /password_reset/confirm 就等于能直接改掉别人密码。
+   *      现在每个码最多允许 MAX_CODE_ATTEMPTS 次错误，超限立即作废。
+   *   2. 旧版用 !== 逐字符比较，存在时序侧信道；改为定长常量时间比较。
+   */
   verifyCode(email: string, code: string): boolean {
     const entry = this.codeStore.get(email);
     if (!entry) return false;
@@ -53,10 +102,30 @@ class MailService {
       this.codeStore.delete(email);
       return false;
     }
-    if (entry.code !== code) return false;
+
+    if (!this.safeEqual(entry.code, code)) {
+      entry.attempts += 1;
+      if (entry.attempts >= MAX_CODE_ATTEMPTS) {
+        // 错误次数用尽：作废，要求重新发码
+        this.codeStore.delete(email);
+        logger.warn(
+          `[MAIL] verification code for ${email} invalidated after ${entry.attempts} failed attempts`
+        );
+      }
+      return false;
+    }
+
     // Code used, delete it (one-time use)
     this.codeStore.delete(email);
     return true;
+  }
+
+  /** 定长、常量时间比较，避免按字符提前返回泄露前缀信息 */
+  private safeEqual(expected: string, actual: string): boolean {
+    const a = Buffer.from(String(expected ?? ""), "utf8");
+    const b = Buffer.from(String(actual ?? ""), "utf8");
+    if (a.length !== b.length) return false;
+    return timingSafeEqual(a, b);
   }
 
   // Delete code for an email

@@ -6,11 +6,12 @@ import { useXhrPollError } from "@/hooks/useXhrPollError";
 import { t } from "@/lang/i18n";
 import { getInstanceOutputLog } from "@/services/apis/instance";
 import { useLayoutContainerStore } from "@/stores/useLayoutContainerStore";
+import { scrubBackendAddress } from "@/tools/validator";
 import { CodeOutlined, DeleteOutlined, LoadingOutlined } from "@ant-design/icons-vue";
 import { useResizeObserver } from "@vueuse/core";
 import { Terminal } from "@xterm/xterm";
 import { message } from "ant-design-vue";
-import { nextTick, onMounted, ref } from "vue";
+import { computed, nextTick, onMounted, ref } from "vue";
 import { encodeConsoleColor, type UseTerminalHook } from "../hooks/useTerminal";
 import { getRandomId } from "../tools/randId";
 
@@ -56,6 +57,12 @@ const terminalStageRef = ref<HTMLElement | null>(null);
 
 const socketError = ref<Error>();
 const { isXhrPollError, xhrPollErrorReason } = useXhrPollError(socketError);
+
+// 连接失败弹窗里原本直接打印节点地址和原始错误文本，等于把后端定址
+// 暴露给任何普通用户（拿到地址即可绕过前置代理直连节点）。展示层统一打码，
+// 真实地址仍保留在 console 里供排查。
+const displaySocketAddress = computed(() => scrubBackendAddress(socketAddress.value));
+const displaySocketError = computed(() => scrubBackendAddress(socketError.value?.message || ""));
 
 let term: Terminal | undefined;
 
@@ -200,14 +207,14 @@ onMounted(async () => {
       <div class="error-card-container">
         <a-typography-title :level="5">{{ $t("TXT_CODE_6929b0b2") }}</a-typography-title>
         <a-typography-paragraph>
-          {{ $t("TXT_CODE_812a629e") + socketAddress }}
+          {{ $t("TXT_CODE_812a629e") + displaySocketAddress }}
         </a-typography-paragraph>
         <div>
           <img :src="connectErrorImage" style="width: 100%; height: 110px" />
         </div>
         <a-typography-title :level="5">{{ $t("TXT_CODE_9c95b60f") }}</a-typography-title>
         <a-typography-paragraph>
-          <pre style="font-size: 12px"><code>{{ socketError?.message||"" }}</code></pre>
+          <pre style="font-size: 12px"><code>{{ displaySocketError }}</code></pre>
 
           <div v-if="isXhrPollError" style="font-size: 12px">
             <span> {{ xhrPollErrorReason }}</span>
@@ -348,6 +355,9 @@ onMounted(async () => {
     flex: 1 1 auto;
     min-height: 0;
     width: 100%;
+    /* 允许纵向滑动用于滚动终端输出；横向留给 xterm 自身，
+       同时避免浏览器把纵向手势判成缩放/双击。 */
+    touch-action: pan-y;
     background:
       linear-gradient(180deg, rgba(30, 30, 30, 0.98) 0%, rgba(22, 22, 22, 0.98) 100%);
     padding: 12px;
@@ -427,6 +437,13 @@ onMounted(async () => {
 :deep(.xterm-screen) {
   width: 100% !important;
   height: 100% !important;
+}
+
+:deep(.xterm .xterm-viewport) {
+  /* 手机端滑动滚动终端历史：终端内部滚到底后不要把滚动传给整页，
+     否则一滑就变成翻动整个页面。iOS 上再加惯性滚动。 */
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 @media (max-width: 992px) {

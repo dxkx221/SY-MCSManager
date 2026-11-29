@@ -1,325 +1,131 @@
 <script setup lang="ts">
+import { getRouteIcon } from "@/config/navIcons";
 import { useHeaderMenus } from "@/hooks/useHeaderMenus";
-import {
-  ApartmentOutlined,
-  AppstoreOutlined,
-  AuditOutlined,
-  InboxOutlined,
-  AreaChartOutlined,
-  BellOutlined,
-  CloseOutlined,
-  LinkOutlined,
-  LoginOutlined,
-  MenuOutlined,
-  MessageOutlined,
-  NotificationOutlined,
-  SafetyCertificateOutlined,
-  ShareAltOutlined,
-  SettingOutlined,
-  ShopOutlined,
-  ShoppingOutlined,
-  TeamOutlined,
-  UserOutlined
-} from "@ant-design/icons-vue";
-import type { Component } from "vue";
-import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { useAppStateStore } from "@/stores/useAppStateStore";
+import { t } from "@/lang/i18n";
+import { CaretUpOutlined } from "@ant-design/icons-vue";
+import { computed } from "vue";
 import { useRoute } from "vue-router";
 
 const route = useRoute();
 const { menus, handleToPage } = useHeaderMenus();
-const isExpanded = ref(false);
 
-const routePathIcons: Record<string, Component> = {
-  "/instances": AppstoreOutlined,
-  "/market": ShopOutlined,
-  "/overview": AreaChartOutlined,
-  "/users": TeamOutlined,
-  "/node": ApartmentOutlined,
-  "/settings": SettingOutlined,
-  "/customer": UserOutlined,
-  "/login": LoginOutlined,
-  "/shop": ShoppingOutlined,
-  "/announcements": NotificationOutlined,
-  "/collaboration": TeamOutlined,
-  "/collaboration/shared": ShareAltOutlined,
-  "/collaboration/inbox": BellOutlined,
-  "/_open_page": LinkOutlined
-};
-
-const getRouteIcon = (path: string): Component => routePathIcons[path] ?? MenuOutlined;
-
-const activeMenuPath = computed(() => {
-  return menus.value
-    .map((item) => item.path)
-    .sort((a, b) => b.length - a.length)
-    .find((path) => route.path === path || (path !== "/" && route.path.startsWith(path + "/"))) ?? "";
+const { isAdmin } = useAppStateStore();
+const items = computed(() =>
+  menus.value.filter((item) => !item.meta.onlyDisplayEditMode)
+);
+const tabs = computed(() => {
+  const priority = isAdmin.value
+    ? ["/instances", "/users", "/node", "/settings"]
+    : ["/customer", "/instances", "/market", "/overview"];
+  const promoted = priority.flatMap((path) => items.value.filter((item) => item.path === path));
+  return [...promoted, ...items.value.filter((item) => !priority.includes(item.path))].slice(0, 4);
 });
 
-const isActive = (path: string): boolean => activeMenuPath.value === path;
+const overflow = computed(() =>
+  items.value.filter((item) => !tabs.value.some((tab) => tab.path === item.path))
+);
 
-const toggleMenu = () => {
-  isExpanded.value = !isExpanded.value;
-};
-
-const handleMenuItemClick = (path: string) => {
-  handleToPage(path);
-  isExpanded.value = false;
-};
-
-const closeMenu = () => {
-  isExpanded.value = false;
-};
-
-watch(() => route.fullPath, closeMenu);
-watch(isExpanded, (expanded) => {
-  document.documentElement.classList.toggle("mobile-nav-open", expanded);
-});
-onBeforeUnmount(() => document.documentElement.classList.remove("mobile-nav-open"));
+const activePath = computed(() =>
+  items.value.reduce((best, item) => {
+    const matches = route.path === item.path || route.path.startsWith(item.path + "/");
+    return matches && item.path.length > best.length ? item.path : best;
+  }, "")
+);
+const isActive = (path: string) => activePath.value === path;
 </script>
 
 <template>
-  <Transition name="fab-backdrop">
-    <div v-if="isExpanded" class="fab-backdrop" @click="closeMenu" />
-  </Transition>
-
-  <div class="fab-container">
-    <Transition name="fab-panel">
-      <div v-if="isExpanded" class="fab-menu-panel">
-        <button
-          v-for="item in menus"
-          :key="item.path"
-          class="fab-menu-item"
-          :class="{ 'fab-menu-item--active': isActive(item.path) }"
-          @click="handleMenuItemClick(item.path)"
-        >
-          <span class="fab-menu-icon-wrap">
-            <component :is="getRouteIcon(item.path)" class="fab-menu-icon" />
-          </span>
-          <span class="fab-menu-label">{{ item.name }}</span>
-        </button>
-      </div>
-    </Transition>
-
+  <nav v-if="tabs.length" class="mobile-tabbar" :aria-label="t('TXT_CODE_SETTINGS_LAYOUT_SIDEBAR_POSITION_TITLE')">
     <button
-      aria-label="Toggle navigation menu"
-      class="fab-ball"
-      :class="{ 'fab-ball--expanded': isExpanded }"
-      @click="toggleMenu"
+      v-for="tab in tabs"
+      type="button"
+      :key="tab.path"
+      class="mobile-tabbar__item"
+      :class="{ 'mobile-tabbar__item--active': isActive(tab.path) }"
+      :aria-current="isActive(tab.path) ? 'page' : undefined"
+      @click="handleToPage(tab.path)"
     >
-      <Transition name="fab-icon" mode="out-in">
-        <CloseOutlined v-if="isExpanded" class="fab-ball-icon" />
-        <MenuOutlined v-else class="fab-ball-icon" />
-      </Transition>
+      <component :is="getRouteIcon(tab.path)" class="mobile-tabbar__icon" />
+      <span class="mobile-tabbar__label">{{ tab.name }}</span>
     </button>
-  </div>
+
+    <a-dropdown v-if="overflow.length > 0" placement="topRight" :trigger="['click']">
+      <button
+        type="button"
+        class="mobile-tabbar__item"
+        :class="{ 'mobile-tabbar__item--active': overflow.some((item) => isActive(item.path)) }"
+        :aria-label="t('NAV_MORE_ACTIONS')"
+      >
+        <CaretUpOutlined class="mobile-tabbar__icon" />
+        <span class="mobile-tabbar__label">{{ t("NAV_MORE_ACTIONS") }}</span>
+      </button>
+      <template #overlay>
+        <a-menu @click="(e: any) => handleToPage(String(e.key))">
+          <a-menu-item v-for="item in overflow" :key="item.path" :aria-current="isActive(item.path) ? 'page' : undefined">
+            {{ item.name }}
+          </a-menu-item>
+        </a-menu>
+      </template>
+    </a-dropdown>
+  </nav>
 </template>
 
 <style lang="scss" scoped>
-.fab-backdrop {
+.mobile-tabbar {
   position: fixed;
-  inset: 0;
-  z-index: 1001;
-  background: rgba(0, 0, 0, 0.28);
-  backdrop-filter: blur(2px);
-}
-
-.fab-container {
-  position: fixed;
-  bottom: calc(16px + env(safe-area-inset-bottom));
-  right: max(12px, env(safe-area-inset-right));
-  z-index: 1002;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1000;
   display: flex;
-  align-items: center;
-  gap: 10px;
-  pointer-events: none;
-
-  > * {
-    pointer-events: auto;
-  }
+  align-items: stretch;
+  justify-content: space-around;
+  gap: 2px;
+  padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+  background: color-mix(in srgb, var(--surface-card) 92%, transparent);
+  backdrop-filter: saturate(160%) blur(18px);
+  -webkit-backdrop-filter: saturate(160%) blur(18px);
+  border-top: 1px solid var(--border-subtle, var(--card-border-color, rgba(0, 0, 0, 0.06)));
+  box-shadow: 0 -6px 20px rgba(60, 40, 70, 0.06);
 }
 
-// ---- Menu Panel ----
-
-.fab-menu-panel {
+.mobile-tabbar__item {
+  flex: 1 1 0;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  align-items: stretch;
-  gap: 6px;
-  padding: 10px;
-  width: min(250px, calc(100vw - 92px));
-  max-width: calc(100vw - 92px);
-  max-height: min(68dvh, 520px);
-  overflow-y: auto;
-  border-radius: 18px;
-  background: var(--surface-elevated);
-  border: 1px solid var(--border-subtle);
-  backdrop-filter: saturate(150%) blur(18px);
-  -webkit-backdrop-filter: saturate(150%) blur(18px);
-  box-shadow:
-    0 8px 32px var(--card-shadow-extend-color),
-    0 2px 8px var(--card-shadow-color);
-  transform-origin: bottom right;
-}
-
-.fab-menu-item {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 10px;
-  width: 100%;
-  min-height: 46px;
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 12px;
-  padding: 5px 10px;
-  color: var(--text-primary);
-  cursor: pointer;
-  outline: none;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.fab-menu-icon-wrap {
-  display: flex;
   align-items: center;
   justify-content: center;
-  flex: 0 0 auto;
-  width: 36px;
-  height: 36px;
+  gap: 2px;
+  min-height: 44px;
+  padding: 6px 2px;
+  border: 0;
   border-radius: 10px;
-  transition: all 0.2s ease;
-
-  .fab-menu-icon {
-    font-size: 20px;
-    color: var(--text-secondary);
-    transition: all 0.2s ease;
-  }
-}
-
-.fab-menu-item--active {
-  color: var(--accent-primary);
-  background: var(--accent-soft);
-  border-color: var(--border-default);
-}
-
-.fab-menu-item--active .fab-menu-icon-wrap {
-  background: var(--accent-soft);
-
-  .fab-menu-icon {
-    font-size: 22px;
-    color: var(--accent-primary);
-  }
-}
-
-.fab-menu-label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.fab-menu-item:not(.fab-menu-item--active):hover .fab-menu-icon-wrap {
-  background: var(--bottom-nav-background-color-hover);
-  opacity: 0.7;
-}
-
-.fab-menu-item:active .fab-menu-icon-wrap {
-  transform: scale(0.88);
-}
-
-// ---- Floating Ball ----
-
-.fab-ball {
-  width: 54px;
-  height: 54px;
-  border-radius: 50%;
-  border: 1px solid var(--border-default);
+  background: transparent;
+  color: var(--text-secondary, var(--text-color, #666));
   cursor: pointer;
-  outline: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--accent-primary);
-  background: var(--surface-elevated);
-  backdrop-filter: saturate(150%) blur(18px);
-  -webkit-backdrop-filter: saturate(150%) blur(18px);
-  box-shadow:
-    0 8px 24px var(--card-shadow-extend-color),
-    0 2px 8px var(--card-shadow-color);
-  transition:
-    transform 0.22s ease,
-    box-shadow 0.22s ease;
+  touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
+  transition: color 0.18s ease, background-color 0.18s ease;
 }
 
-.fab-ball:hover {
-  transform: scale(1.08);
-  box-shadow:
-    0 12px 32px var(--card-shadow-extend-color),
-    0 4px 12px var(--card-shadow-color);
-}
-
-.fab-ball:active {
-  transform: scale(0.92);
-}
-
-.fab-ball--expanded {
-  box-shadow:
-    0 12px 32px var(--card-shadow-extend-color),
-    0 4px 12px var(--card-shadow-color);
-}
-
-.fab-ball-icon {
-  font-size: 20px;
+.mobile-tabbar__item--active {
   color: var(--accent-primary);
+  background: var(--accent-soft, rgba(216, 87, 145, 0.1));
 }
 
-@media (max-width: 360px) {
-  .fab-container { right: max(8px, env(safe-area-inset-right)); }
-  .fab-menu-panel { width: min(228px, calc(100vw - 82px)); max-width: calc(100vw - 82px); }
-  .fab-menu-item { min-height: 44px; padding: 4px 8px; }
+.mobile-tabbar__icon {
+  font-size: 20px;
+  line-height: 1;
 }
 
-// ---- Transitions ----
-
-.fab-backdrop-enter-active,
-.fab-backdrop-leave-active {
-  transition: opacity 0.25s ease;
-}
-.fab-backdrop-enter-from,
-.fab-backdrop-leave-to {
-  opacity: 0;
-}
-
-.fab-panel-enter-active {
-  transition:
-    opacity 0.22s ease,
-    transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-.fab-panel-leave-active {
-  transition:
-    opacity 0.18s ease,
-    transform 0.18s ease;
-}
-.fab-panel-enter-from,
-.fab-panel-leave-to {
-  opacity: 0;
-  transform: scale(0.8) translateY(12px);
-}
-
-.fab-icon-enter-active,
-.fab-icon-leave-active {
-  transition:
-    opacity 0.15s ease,
-    transform 0.15s ease;
-}
-.fab-icon-enter-from {
-  opacity: 0;
-  transform: rotate(-90deg) scale(0.6);
-}
-.fab-icon-leave-to {
-  opacity: 0;
-  transform: rotate(90deg) scale(0.6);
+.mobile-tabbar__label {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 11px;
+  line-height: 1.2;
 }
 </style>

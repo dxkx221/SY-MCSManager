@@ -17,6 +17,7 @@ import {
   CalendarOutlined,
   ClockCircleOutlined,
   CodeOutlined,
+  DownOutlined,
   DownloadOutlined,
   GiftOutlined,
   InboxOutlined,
@@ -26,7 +27,8 @@ import {
 import { remoteNodeList } from "@/services/apis";
 import { message, Modal } from "ant-design-vue";
 import { reportErrorMsg } from "@/tools/validator";
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, type ComponentPublicInstance } from "vue";
+import { t } from "@/lang/i18n";
 
 withDefaults(defineProps<{ card: LayoutCard; embedded?: boolean; hideCodeDetails?: boolean }>(), {
   embedded: false,
@@ -61,6 +63,25 @@ const sel = ref<string[]>([]);
 const l = ref(false);
 const showCodeDetails = ref(false);
 const showCreateGroup = ref(false);
+const openBatchActions = ref<string>();
+let batchActionTrigger: HTMLElement | null = null;
+
+const setBatchActionsOpen = (id: string, open: boolean) => {
+  if (open) openBatchActions.value = id;
+  else if (openBatchActions.value === id) openBatchActions.value = undefined;
+};
+
+const focusBatchActions = (button: Element | ComponentPublicInstance | null) => {
+  const element = button instanceof HTMLElement ? button : (button as ComponentPublicInstance | null)?.$el;
+  if (element instanceof HTMLElement) {
+    requestAnimationFrame(() => element.isConnected && element.focus());
+  }
+};
+
+const closeBatchActions = () => {
+  openBatchActions.value = undefined;
+  batchActionTrigger?.focus();
+};
 
 const totalBatchCodes = computed(() => batches.value.reduce((sum, batch) => sum + batch.count, 0));
 const totalUnusedCodes = computed(() => batches.value.reduce((sum, batch) => sum + batch.unusedCount, 0));
@@ -284,28 +305,46 @@ onMounted(async () => {
               </div>
 
               <div class="batch-actions">
-              <a-button
-                type="primary"
-                class="batch-export-button"
-                :disabled="batch.unusedCount === 0"
-                title="导出该分组全部未使用兑换码"
-                @click="exportBatch(batch)"
-              >
-                <template #icon><DownloadOutlined /></template>
-                导出此组
-              </a-button>
-              <a-button
-                danger
-                type="text"
-                class="batch-delete-button"
-                :disabled="batch.usedCount > 0"
-                :title="batch.usedCount > 0 ? '该分组已有使用记录，不能删除' : '删除该分组'"
-                @click="deleteBatch(batch)"
-              >
-                <template #icon><DeleteOutlined /></template>
-                删除
-              </a-button>
-              <span v-if="batch.usedCount > 0" class="batch-delete-hint">含已使用兑换码，不可删除</span>
+                <a-button
+                  type="primary"
+                  class="batch-export-button"
+                  :disabled="batch.unusedCount === 0"
+                  title="导出该分组全部未使用兑换码"
+                  @click="exportBatch(batch)"
+                >
+                  <template #icon><DownloadOutlined /></template>
+                  导出此组
+                </a-button>
+                <a-dropdown
+                  v-if="batch.usedCount === 0"
+                  :open="openBatchActions === batch.id"
+                  :trigger="['click']"
+                  placement="bottomRight"
+                  @open-change="setBatchActionsOpen(batch.id, $event)"
+                >
+                  <a-button
+                    :aria-expanded="openBatchActions === batch.id"
+                    @click="batchActionTrigger = $event.currentTarget as HTMLElement"
+                  >
+                    {{ t("NAV_MORE_ACTIONS") }} <DownOutlined aria-hidden="true" />
+                  </a-button>
+                  <template #overlay>
+                    <div class="batch-action-dropdown" @keydown.esc.stop.prevent="closeBatchActions">
+                      <a-button
+                        v-if="openBatchActions === batch.id"
+                        :ref="focusBatchActions"
+                        type="text"
+                        danger
+                        block
+                        @click="closeBatchActions(); deleteBatch(batch)"
+                      >
+                        <template #icon><DeleteOutlined /></template>
+                        {{ t("TXT_CODE_6f2c1806") }}
+                      </a-button>
+                    </div>
+                  </template>
+                </a-dropdown>
+                <span v-if="batch.usedCount > 0" class="batch-delete-hint">含已使用兑换码，不可删除</span>
               </div>
             </article>
           </div>
@@ -319,14 +358,19 @@ onMounted(async () => {
 
         <!-- ═══ 高级明细 ═══ -->
         <section v-if="!hideCodeDetails" class="code-details-section">
-          <button class="details-toggle" type="button" @click="showCodeDetails = !showCodeDetails">
+          <button
+            class="details-toggle"
+            type="button"
+            :aria-expanded="showCodeDetails"
+            @click="showCodeDetails = !showCodeDetails"
+          >
             <span><CodeOutlined />兑换码明细与删除</span>
             <span>{{ showCodeDetails ? "收起" : "展开" }}</span>
           </button>
           <div v-if="showCodeDetails" class="code-details-body">
             <div class="list-header">
               <span class="list-summary">共 {{ codes.length }} 个兑换码</span>
-              <a-button size="small" danger :disabled="!sel.length" @click="dc">删除选中 ({{ sel.length }})</a-button>
+              <a-button danger :disabled="!sel.length" @click="dc">删除选中 ({{ sel.length }})</a-button>
             </div>
             <a-table
               :columns="cols" :data-source="codes" :loading="l"
@@ -449,7 +493,8 @@ onMounted(async () => {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 20px;
+  flex-wrap: wrap;
+  gap: 12px 20px;
   padding-bottom: 18px;
   margin-bottom: 18px;
   border-bottom: 1px solid var(--border-subtle, var(--card-border-color));
@@ -525,7 +570,7 @@ onMounted(async () => {
 
 .batch-card {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) auto minmax(min-content, 255px);
   gap: 18px;
   align-items: center;
   padding: 14px 15px;
@@ -539,7 +584,7 @@ onMounted(async () => {
 .batch-main { min-width: 0; width: 100%; }
 .batch-name { color: var(--text-primary); font-size: 15px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .batch-meta { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 5px; color: var(--text-muted); font-size: 12px; }
-.batch-meta span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.batch-meta span { display: inline-flex; align-items: center; gap: 5px; min-width: 0; overflow-wrap: anywhere; }
 .batch-note { margin-top: 6px; color: var(--text-secondary); font-size: 12px; overflow-wrap: anywhere; }
 
 .batch-counts { display: flex; gap: 6px; }
@@ -553,15 +598,31 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 8px;
   min-width: 0;
 }
 
+.batch-action-dropdown {
+  padding: 4px;
+  background: var(--surface-elevated, var(--background-color-white));
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  box-shadow: 0 6px 18px var(--card-shadow-color);
+}
+
+.batch-action-dropdown :deep(.ant-btn) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+}
+
 .batch-delete-hint {
-  display: none;
+  flex-basis: 100%;
   color: var(--text-muted);
-  font-size: 11px;
-  white-space: nowrap;
+  font-size: 12px;
+  text-align: end;
 }
 
 .batch-empty-state {
@@ -584,7 +645,9 @@ onMounted(async () => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 0 16px;
+  gap: 8px;
+  text-align: start;
+  padding: 8px 16px;
   color: var(--text-secondary);
   background: transparent;
   border: 0;
@@ -708,6 +771,8 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
   margin-bottom: 12px;
 }
 
@@ -735,26 +800,29 @@ onMounted(async () => {
   .redeem-heading { align-items: flex-start; flex-direction: column; }
   .redeem-stats { width: 100%; }
   .stat-item { flex: 1; min-width: 0; }
-  .batch-card { grid-template-columns: 1fr; gap: 12px; }
-  .batch-counts { justify-content: flex-start; }
-  .batch-actions { width: 100%; flex-wrap: wrap; justify-content: flex-start; }
-  .batch-export-button { flex: 1 1 180px; }
-  .batch-delete-button { flex: 0 0 auto; }
-  .batch-delete-hint { display: inline-block; flex: 1 0 100%; }
-  .create-modal-grid { grid-template-columns: 1fr; }
-  .create-modal-grid > * { grid-column: 1 !important; }
+  .batch-card { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .batch-counts { flex-wrap: wrap; }
+  .batch-actions { justify-content: flex-start; }
+  .batch-export-button { flex: 1 1 auto; }
+  .batch-delete-hint { text-align: start; }
+  .heading-create-button { width: 100%; }
+  .heading-create-button,
+  .batch-actions :deep(.ant-btn),
+  .batch-action-dropdown :deep(.ant-btn),
+  .list-header :deep(.ant-btn),
+  .create-group-button { min-height: 44px; }
+  .create-modal-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 @container (max-width: 760px) {
-  .redeem-heading { align-items: flex-start; flex-direction: column; }
+  .redeem-heading { flex-direction: column; }
   .redeem-stats { width: 100%; }
   .stat-item { flex: 1; min-width: 0; }
-  .batch-card { grid-template-columns: 1fr; gap: 12px; }
-  .batch-counts { justify-content: flex-start; }
-  .batch-actions { width: 100%; flex-wrap: wrap; justify-content: flex-start; }
-  .batch-export-button { flex: 1 1 180px; }
-  .batch-delete-button { flex: 0 0 auto; }
-  .batch-delete-hint { display: inline-block; flex: 1 0 100%; }
+  .batch-card { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .batch-counts { flex-wrap: wrap; }
+  .batch-actions { justify-content: flex-start; }
+  .batch-export-button { flex: 1 1 auto; }
+  .batch-delete-hint { text-align: start; }
   .heading-create-button { width: 100%; }
 }
 </style>

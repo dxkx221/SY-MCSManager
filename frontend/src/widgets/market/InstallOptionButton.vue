@@ -56,34 +56,13 @@ const handleClick = (e: Event, action: (e: Event) => void) => { action(e); };
     flex-shrink: 0; width: 50px; height: 50px;
     display: flex; align-items: center; justify-content: center;
     border-radius: 11px; font-size: 20px;
-    color: #d65a8a;
+    color: var(--accent-primary);
     background: rgba(236, 72, 153, 0.14);
     border: 1px solid rgba(236,72,153,0.18);
   }
-  &:hover .button-icon { color: #be185d; background: rgba(236,72,153,0.22); }
+  &:hover .button-icon { color: var(--accent-primary-hover); background: rgba(236,72,153,0.22); }
   .button-content { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-  .button-label { font-size: 15px; font-weight: 600; color: #4a243e; }
-  .button-desc { font-size: 13px; color: #6e5260; line-height: 1.35; }
+  .button-label { font-size: 15px; font-weight: 600; color: var(--text-color); }
+  .button-desc { font-size: 13px; color: var(--color-gray-7); line-height: 1.35; }
 }
-
-/* 深色模式 */
-:global(.app-dark-theme) .install-option-button {
-  border-color: rgba(167,139,250,0.16);
-  background: rgba(14, 12, 30, 0.14);
-  box-shadow: 0 6px 20px rgba(0,0,0,0.24), inset 0 1px 0 rgba(255,255,255,0.04);
-}
-:global(.app-dark-theme) .install-option-button:hover {
-  border-color: rgba(167,139,250,0.30);
-}
-:global(.app-dark-theme) .install-option-button .button-icon {
-  color: var(--accent-primary, var(--color-primary));
-  background: rgba(124, 92, 252, 0.14);
-  border-color: rgba(124,92,252,0.20);
-}
-:global(.app-dark-theme) .install-option-button:hover .button-icon {
-  color: #C4B5FD;
-  background: rgba(124,92,252,0.22);
-}
-:global(.app-dark-theme) .install-option-button .button-label { color: rgba(240,237,255,0.88); }
-:global(.app-dark-theme) .install-option-button .button-desc { color: rgba(210,205,235,0.66); }
 </style>

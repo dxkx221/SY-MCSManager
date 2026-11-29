@@ -315,11 +315,21 @@ router.put("/setting", permission({ level: ROLE.ADMIN }), async (ctx) => {
       systemConfig.ssoIconUrl = iconUrl;
     }
     if (config.ssoCallbackUrl != null) {
-      const cbUrl = String(config.ssoCallbackUrl);
-      if (cbUrl && !cbUrl.startsWith("https://") && !cbUrl.startsWith("http://")) {
-        throw new Error("SSO Callback URL must use http(s) protocol");
-      }
+      const cbUrl = String(config.ssoCallbackUrl).trim();
+      // 严格校验：绝对 http(s)、无 query/fragment、路径必须指向 SSO 回调端点。
+      // 这个值是登录链路里唯一完全可信的回跳来源，填错或被塞进奇怪字符
+      // 都会直接把账号接管面打开，所以宁可在保存时拒绝。
+      const { validateSsoCallbackUrl } = require("../service/sso_service");
+      validateSsoCallbackUrl(cbUrl);
       systemConfig.ssoCallbackUrl = cbUrl;
+    }
+    // 多前端场景：允许作为 SSO 回调主机名的白名单（裸 host[:port]）。
+    // 只有在 reverseProxyMode 打开且 Host 命中名单时，才会采信转发头。
+    if (config.ssoAllowedRedirectHosts != null) {
+      const hosts = String(config.ssoAllowedRedirectHosts).trim();
+      const { validateSsoAllowedRedirectHosts } = require("../service/sso_service");
+      validateSsoAllowedRedirectHosts(hosts);
+      systemConfig.ssoAllowedRedirectHosts = hosts;
     }
 
     operationLogger.log("system_config_change", {

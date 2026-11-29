@@ -564,8 +564,34 @@ routerApp.on("instance/outputlog", async (ctx, data) => {
   try {
     const filePath = path.join(InstanceSubsystem.LOG_DIR, `${instanceUuid}.log`);
     if (fs.existsSync(filePath)) {
-      const text = await fs.readFile(filePath, { encoding: "utf-8" });
-      return protocol.response(ctx, text);
+      // 只读取文件尾部：旧实现用 fs.readFile 把整份日志读进内存，
+      // 一个几百 MB 的日志会瞬间打满节点内存（普通用户刷新终端页即可触发）。
+      // 终端页只需要最近的输出，这里统一截取尾部 256KB。
+      const MAX_TAIL_BYTES = 256 * 1024;
+      const stat = await fs.stat(filePath);
+      if (stat.size <= MAX_TAIL_BYTES) {
+        const text = await fs.readFile(filePath, { encoding: "utf-8" });
+        return protocol.response(ctx, text);
+      }
+      const handle = await fs.promises.open(filePath, "r");
+      try {
+        const buffer = Buffer.alloc(MAX_TAIL_BYTES);
+        const { bytesRead } = await handle.read(
+          buffer,
+          0,
+          MAX_TAIL_BYTES,
+          stat.size - MAX_TAIL_BYTES
+        );
+        // 起点可能落在半行/半个多字节字符上，丢弃到第一个换行符为止
+        let text = buffer.subarray(0, bytesRead).toString("utf-8");
+        const firstNewline = text.indexOf("\n");
+        if (firstNewline >= 0 && firstNewline < text.length - 1) {
+          text = text.slice(firstNewline + 1);
+        }
+        return protocol.response(ctx, text);
+      } finally {
+        await handle.close();
+      }
     }
     protocol.responseError(ctx, new Error($t("TXT_CODE_Instance_router.terminalLogNotExist")), {
       disablePrint: true

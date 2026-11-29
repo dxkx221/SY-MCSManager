@@ -39,7 +39,7 @@ import {
   RedoOutlined
 } from "@ant-design/icons-vue";
 import { message, Modal } from "ant-design-vue";
-import { computed, h, onMounted, onUnmounted, ref } from "vue";
+import { computed, h, nextTick, onActivated, onMounted, onUnmounted, ref } from "vue";
 import { GLOBAL_INSTANCE_NAME } from "../../config/const";
 import { useTerminal, type UseTerminalHook } from "../../hooks/useTerminal";
 import { arrayFilter } from "../../tools/array";
@@ -294,22 +294,147 @@ const getInstanceName = computed(() => {
 
 onUnmounted(() => {
   if (checkRunningTimer) clearTimeout(checkRunningTimer);
+  shellObserver?.disconnect();
+  shellObserver = undefined;
+  window.removeEventListener("resize", onViewportChange);
+  window.removeEventListener("orientationchange", onViewportChange);
+  // 离开页面时务必清掉全屏标记，否则浮动按钮会一直不显示
+  document.body.classList.remove("mcs-term-immersive");
 });
 
-onMounted(() => {
+// ---- 手机端终端可用高度：运行时实测，不靠视口估算 ----
+// 原来用 calc(100dvh - 104px)，但真实外壳是「顶部 header + 底部导航 72px」，
+// 减得不够就会比可见区域高出一截，终端底部露在屏幕外，用户只能看到一部分，
+// 观感就是"终端很小"。这里直接向滚动容器索取真实可用高度，绕开不同机型、
+// 不同浏览器工具栏、安全区、以及页面上方其他卡片带来的差异。
+const shellRef = ref<HTMLElement>();
+let shellObserver: ResizeObserver | undefined;
+
+// 诊断开关：URL 带 ?termdebug=1 时，在页面角落显示真实测量值。
+// 用于在没有真机调试环境时定位"终端偏小"，比反复估算可靠。
+const isTermDebug =
+  typeof window !== "undefined" && window.location.search.includes("termdebug");
+const termDebugInfo = ref("");
+
+const syncShellHeight = () => {
+  const el = shellRef.value;
+  if (!el) return;
+  const scroller = el.closest(".main-content") as HTMLElement | null;
+  if (!scroller) return;
+  const cs = getComputedStyle(scroller);
+  const padBottom = parseFloat(cs.paddingBottom) || 0;
+  // 加回 scrollTop：rect 是相对视口的，滚动时会变；换成"相对内容区顶部"的
+  // 静态偏移，避免用户滚动后测量值漂移。
+  const topGap = Math.max(
+    0,
+    el.getBoundingClientRect().top -
+      scroller.getBoundingClientRect().top +
+      scroller.scrollTop
+  );
+  const avail = Math.floor(scroller.clientHeight - padBottom - topGap);
+  if (avail >= 200) {
+    el.style.setProperty("--mcs-term-h", avail + "px");
+  }
+  if (isTermDebug) {
+    const rect = (s: string) => {
+      const e = el.querySelector(s) as HTMLElement | null;
+      return e ? Math.round(e.getBoundingClientRect().height) : -1;
+    };
+    // 定位用：确认浏览器实际加载的是哪个 Terminal 分块。
+    // 如果这里显示的不是最新分块，说明页面还是旧代码，需要强制刷新。
+    const chunk =
+      (performance
+        .getEntriesByType("resource")
+        .map((e) => e.name)
+        .filter((n) => /\/assets\/Terminal-[0-9a-f]+\.js/.test(n))
+        .pop() || "")
+        .split("/")
+        .pop() || "-";
+    // 方向键过滤是否对这个实例生效（web_shell 是唯一保留方向键的类型）
+    const instType = String(terminalHook.state.value?.config?.type || "(空)");
+    const navFilter = instType === "universal/web_shell" ? "关" : "开";
+    termDebugInfo.value = [
+      `分块 ${chunk}`,
+      `类型 ${instType}`,
+      `方向键过滤 ${navFilter}`,
+      `视口 ${window.innerWidth}x${window.innerHeight}`,
+      `dvh ${window.visualViewport ? Math.round(window.visualViewport.height) : "-"}`,
+      `滚动容器高 ${scroller.clientHeight}`,
+      `底部内边距 ${Math.round(padBottom)}`,
+      `上方占位 ${Math.round(topGap)}`,
+      `→ 可用 ${avail}`,
+      `页头 ${rect(".terminal-page-header")}`,
+      `信息条 ${rect(".terminal-page-meta")}`,
+      `终端区 ${rect(".terminal-page-console")}`
+    ].join(" · ");
+  }
+};
+
+const watchShellHeight = () => {
+  const el = shellRef.value;
+  if (!el || typeof ResizeObserver === "undefined" || shellObserver) return;
+  const scroller = el.closest(".main-content") as HTMLElement | null;
+  if (!scroller) return;
+  shellObserver = new ResizeObserver(() => syncShellHeight());
+  shellObserver.observe(scroller);
+  shellObserver.observe(el.parentElement || el);
+};
+
+const onViewportChange = () => syncShellHeight();
+
+// 手机端全屏模式：把页头、信息条和右下角浮动按钮全部让出来，
+// 终端直接铺满整屏。默认关闭，由用户按需切换，避免动到常规布局。
+const isImmersive = ref(false);
+const toggleImmersive = () => {
+  isImmersive.value = !isImmersive.value;
+  document.body.classList.toggle("mcs-term-immersive", isImmersive.value);
+  void nextTick(() => syncShellHeight());
+};
+
+onMounted(async () => {
   void loadTerminalMarquee();
+  await nextTick();
+  syncShellHeight();
+  watchShellHeight();
+  window.addEventListener("resize", onViewportChange);
+  window.addEventListener("orientationchange", onViewportChange);
+  // 字体、实例信息、性能标签都可能在首帧之后才撑开高度，补两拍重新量
+  window.setTimeout(syncShellHeight, 300);
+  window.setTimeout(syncShellHeight, 1200);
+});
+
+// 布局卡片会被 KeepAlive 缓存，只靠 onMounted 拉一次会导致：管理员在「设置」里
+// 把跑马灯关掉之后回到终端页，公告栏仍然按旧值渲染、继续占高度（表现为"关了还压着"）。
+// 每次页面被激活时重新取一次，保证开关立即生效。
+onActivated(() => {
+  void loadTerminalMarquee();
+  void nextTick(() => {
+    syncShellHeight();
+    watchShellHeight();
+  });
 });
 </script>
 
 <template>
   <!-- Terminal Page View -->
-  <div v-if="innerTerminalType" class="terminal-page-shell">
+  <div
+    v-if="innerTerminalType"
+    ref="shellRef"
+    class="terminal-page-shell"
+    :class="{ 'terminal-page-shell--immersive': isImmersive }"
+  >
     <div class="terminal-page-header">
       <div class="terminal-page-header__left">
         <a-typography-title class="terminal-page-title mb-0" :level="4">
           <CloudServerOutlined />
           <span class="ml-6"> {{ getInstanceName }} </span>
-          <a-button size="small" type="text" title="修改实例名" @click="openRenameDialog">
+          <a-button
+            size="small"
+            type="text"
+            :title="t('TXT_CODE_c83551f5')"
+            :aria-label="t('TXT_CODE_c83551f5')"
+            @click="openRenameDialog"
+          >
             <EditOutlined />
           </a-button>
         </a-typography-title>
@@ -370,7 +495,15 @@ onMounted(() => {
           </template>
         </template>
 
-        <a-dropdown v-else>
+        <a-button
+          v-if="isPhone"
+          class="terminal-page-action"
+          @click="toggleImmersive"
+        >
+          {{ isImmersive ? "退出全屏" : "全屏" }}
+        </a-button>
+
+        <a-dropdown v-if="isPhone">
           <template #overlay>
             <a-menu>
               <a-menu-item
@@ -403,6 +536,16 @@ onMounted(() => {
         :height="card.height"
       />
     </div>
+    <div v-if="isTermDebug" class="term-debug">{{ termDebugInfo }}</div>
+    <!-- 全屏模式下页头被隐藏，这里提供一个固定的退出按钮 -->
+    <button
+      v-if="isPhone && isImmersive"
+      class="term-exit-fs"
+      type="button"
+      @click="toggleImmersive"
+    >
+      退出全屏
+    </button>
   </div>
 
   <!-- Other Page View -->
@@ -456,7 +599,7 @@ onMounted(() => {
       </div>
     </template>
     <template #body>
-      <div class="terminal-page-shell terminal-page-shell--embedded">
+      <div class="terminal-page-shell terminal-page-shell--embedded" ref="shellRef">
         <div class="terminal-page-meta">
           <TerminalNoticeBar :text="terminalMarqueeText" />
           <TerminalTopTags :info="instanceInfo?.info" :is-stopped="isStopped" />
@@ -522,6 +665,16 @@ onMounted(() => {
   backdrop-filter: saturate(145%) blur(16px);
   -webkit-backdrop-filter: saturate(145%) blur(16px);
   box-shadow: 0 10px 30px var(--card-shadow-color);
+
+  // 两个子元素都是条件渲染（公告栏看 content、性能标签看 cards.length），
+  // 而外层壳子是无条件存在的。子元素全部隐藏后，这里只剩 padding + border
+  // + 白色背景，在手机上就是那条去不掉的「白条」，还会继续压低终端。
+  // 判定为没有任何元素子节点时整块收起；:empty 兼容老浏览器（注释节点不计入），
+  // :has 兜住外层还残留空白节点的情况。
+  &:empty,
+  &:not(:has(> *)) {
+    display: none;
+  }
 }
 
 .terminal-page-console {
@@ -536,6 +689,74 @@ onMounted(() => {
     min-width: 0;
     width: 100%;
   }
+}
+
+/* ?termdebug=1 时的诊断浮层，平时不渲染 */
+.term-debug {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  z-index: 9999;
+  padding: 7px 10px;
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.84);
+  color: #9be7a0;
+  font: 11px/1.5 ui-monospace, Consolas, monospace;
+  word-break: break-all;
+  pointer-events: none;
+}
+
+/* 全屏模式：页头与信息条让位，终端铺满整屏。
+   注意：这里不能用 position: fixed —— 这套 UI 大量使用 backdrop-filter
+   （毛玻璃），带该属性的祖先会成为 fixed 元素的包含块，导致"全屏"被
+   限制在那张卡片里而不是铺满屏幕。改为普通流内布局 + 隐藏应用外壳，
+   由 dvh 直接撑满，规避该问题。 */
+.terminal-page-shell--immersive {
+  position: relative;
+  z-index: 950;
+  height: calc(100vh - 2px);
+  height: calc(100dvh - 2px);
+  /* iOS 键盘弹出时 --mcs-vh 会被覆写成 visualViewport 高度（dvh 不随键盘变化），
+     否则全屏终端会被键盘盖住底部。未弹出时等价于 100dvh，行为不变。 */
+  height: calc(var(--mcs-vh, 100dvh) - 2px);
+  min-height: 0;
+  padding: 0;
+  gap: 0;
+  border-radius: 0;
+  background: #000;
+
+  .terminal-page-header,
+  .terminal-page-meta {
+    display: none;
+  }
+
+  .terminal-page-console {
+    height: 100%;
+    min-height: 0;
+  }
+
+  /* 全屏时去掉终端外框的内边距和外边距，这几像素也别浪费 */
+  .terminal-wrapper {
+    padding: 0;
+    margin-bottom: 0;
+    border: 0;
+    border-radius: 0;
+  }
+}
+
+.term-exit-fs {
+  position: absolute;
+  top: calc(6px + env(safe-area-inset-top, 0px));
+  right: 10px;
+  z-index: 960;
+  padding: 6px 13px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.62);
+  color: #e5e7eb;
+  font-size: 12.5px;
+  backdrop-filter: blur(8px);
 }
 
 .terminal-page-header__left {
@@ -639,10 +860,21 @@ onMounted(() => {
 @media (max-width: 992px) {
   .terminal-page-shell {
     gap: 8px;
-    // The header/nav chrome is ~104px on a phone; everything above that is
-    // terminal. min-height 0 keeps flex from collapsing the console.
+    // 保持原有观感（视口估算）。运行时实测值 --mcs-term-h 只用于诊断显示，
+    // 不再驱动高度：实测值等于"真正可见的区域"，比估算值小，用户会感觉终端变小。
+    // 想要更大请用全屏模式。
     height: calc(100vh - 104px);
     height: calc(100dvh - 104px);
+    /* 键盘弹出时按 visualViewport 高度收缩（iOS 的 dvh 不跟随键盘），
+       未弹出时等于原来的 100dvh，观感不变。
+       另外扣掉 iOS 安全区：开启 viewport-fit=cover 后顶栏会为刘海/灵动岛
+       额外增加 env(safe-area-inset-top)，底部导航预留也含 inset-bottom，
+       不扣的话终端会比可见区域高出一截、底部被推到底导航后面。
+       非 iOS 上两个 env() 均为 0，与原值完全一致。 */
+    height: calc(
+      var(--mcs-vh, 100dvh) - 104px - env(safe-area-inset-top, 0px) -
+        env(safe-area-inset-bottom, 0px)
+    );
     min-height: 380px;
   }
 
@@ -771,6 +1003,30 @@ onMounted(() => {
         height: 0 !important;
       }
     }
+  }
+}
+</style>
+
+<style lang="scss">
+/* 全局生效（不能 scoped）：终端进入全屏时把应用外壳让出来，
+   避免顶栏、左右边距、底部浮动按钮占位继续压缩终端。
+   标记由 Terminal.vue 挂在 body 上，离开页面时会移除。 */
+body.mcs-term-immersive {
+  .app-header-wrapper {
+    display: none !important;
+  }
+
+  .global-app-container {
+    margin: 0 !important;
+  }
+
+  .main-content {
+    padding-bottom: 0 !important;
+  }
+
+  .fab-container,
+  .fab-backdrop {
+    display: none !important;
   }
 }
 </style>

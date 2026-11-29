@@ -3455,5 +3455,13 @@
   "TXT_CODE_6542489a": "範例：/dev/sda:10MB",
   "TXT_CODE_9d2e6d5e": "裝置寫入速率限制 (BPS)",
   "TXT_CODE_2b2ff3ff": "限制容器特定區塊裝置的寫入速率。格式：/dev/sda:5MB。多個裝置請用逗號分隔。",
-  "TXT_CODE_f0dc9eca": "範例：/dev/sda:5MB"
+  "TXT_CODE_f0dc9eca": "範例：/dev/sda:5MB",
+  "TXT_CODE_MOD_LOCAL_EMPTY": "還沒有安裝任何模組",
+  "TXT_CODE_LAYOUT_EMPTY_PAGE": "這個頁面還沒有配置任何卡片",
+  "TXT_CODE_LAYOUT_EMPTY_ACTION": "進入編輯模式",
+  "TXT_CODE_FILTER_ANY_STATUS": "全部狀態",
+  "TXT_CODE_FILTER_ANY_PERMISSION": "全部權限",
+  "TXT_CODE_INSTANCE_LIST_STALE": "重新整理失敗，正在自動重試（目前顯示上次資料）",
+  "TXT_CODE_USER_IMPORT_ACCOUNTS": "匯入帳號資料",
+  "TXT_CODE_USER_EXPORT_ACCOUNTS": "匯出帳號資料"
 }

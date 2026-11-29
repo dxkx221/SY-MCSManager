@@ -94,7 +94,13 @@ onMounted(() => {
                 <a-select-option :value="true">{{ t("TXT_CODE_addfcb6b") }}</a-select-option>
                 <a-select-option :value="false">{{ t("TXT_CODE_1e9c479e") }}</a-select-option>
               </a-select>
-              <a-button v-if="type == CONTROL.SELECT" class="ml-8" @click="forceType">
+              <a-button
+                v-if="type == CONTROL.SELECT"
+                class="ml-8"
+                :title="t('TXT_CODE_EDIT')"
+                :aria-label="t('TXT_CODE_EDIT')"
+                @click="forceType"
+              >
                 <EditOutlined />
               </a-button>
             </div>

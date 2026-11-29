@@ -175,14 +175,6 @@ onUnmounted(() => {
   opacity: 0.82;
 }
 
-:global(body.app-dark-theme) .watermark-tile,
-:global(body.app-dark-extend-theme) .watermark-tile {
-  color: rgba(238, 242, 255, 0.32);
-  text-shadow:
-    0 1px 1px rgba(0, 0, 0, 0.48),
-    0 0 16px rgba(76, 99, 145, 0.32);
-}
-
 :global(body.app-light-theme) .watermark-tile,
 :global(body.app-light-extend-theme) .watermark-tile {
   color: rgba(70, 58, 84, 0.38);

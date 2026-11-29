@@ -69,4 +69,16 @@ const items = computed<BreadcrumbItem[]>(() => {
   align-items: center;
   padding: 20px 0px;
 }
+
+/*
+ * 手机上不再显示面包屑。
+ * 移动端顶部已经有「logo + 菜单 + 搜索 + 更多」，底部有导航球，页面自己也有标题；
+ * 再叠一条 18px 字号、上下各 20px 内边距的面包屑，会白白吃掉约 60px 高度，
+ * 长路径还会换行。返回操作让系统手势/浏览器返回承担即可。
+ */
+@media (max-width: 768px) {
+  .breadcrumbs {
+    display: none;
+  }
+}
 </style>

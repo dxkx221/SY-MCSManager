@@ -312,7 +312,10 @@ router.post(
     try {
       const daemonId = String(ctx.query.daemonId);
       const instanceUuid = String(ctx.query.uuid);
-      const files = ctx.request.body.files;
+      // 健壮性：缺 files 字段时旧代码直接把 undefined 传给 daemon，
+      // 触发 "TypeError: files is not iterable" 并返回 500（噪声 + 暴露内部堆栈语义）。
+      // 这里统一兜底成空数组。
+      const files = Array.isArray(ctx.request.body?.files) ? ctx.request.body.files : [];
       const remoteService = RemoteServiceSubsystem.getInstance(daemonId);
       const result = await new RemoteRequest(remoteService).request(
         "instance/process_config/list",
@@ -505,19 +508,29 @@ router.get(
       let result = await new RemoteRequest(remoteService).request("instance/outputlog", {
         instanceUuid
       });
-      if (ctx.query.size) {
-        let size,
-          sizeStr = ctx.query.size;
-        if (sizeStr instanceof Array) {
-          sizeStr = sizeStr[0];
+
+      // 资源上限：daemon 的 outputlog 是把整个日志文件读进内存再全量返回的，
+      // 而前端默认不传 size。一个几百 MB 的日志会同时打满节点与面板的内存，
+      // 并把整份内容推给浏览器 —— 普通用户反复刷新即可造成 DoS。
+      // 这里统一收敛：未指定时只取尾部 256KB，指定时也强制夹到 [1KB, 1MB]，
+      // 非数字/负数一律按默认值处理（旧实现遇到 NaN 会退化成"返回全量"）。
+      const DEFAULT_LOG_BYTES = 256 * 1024;
+      const MAX_LOG_BYTES = 1024 * 1024;
+      const MIN_LOG_BYTES = 1024;
+      let sliceSize = DEFAULT_LOG_BYTES;
+      if (ctx.query.size != null) {
+        let sizeStr = ctx.query.size;
+        if (sizeStr instanceof Array) sizeStr = sizeStr[0];
+        const text = String(sizeStr).trim().toLowerCase();
+        let parsed = parseInt(text, 10);
+        if (text.endsWith("kb")) parsed = parsed * 1024;
+        else if (text.endsWith("mb")) parsed = parsed * 1024 * 1024;
+        if (Number.isFinite(parsed) && parsed > 0) {
+          sliceSize = Math.min(MAX_LOG_BYTES, Math.max(MIN_LOG_BYTES, parsed));
         }
-        size = parseInt(sizeStr);
-        if (sizeStr.toLowerCase().endsWith("kb")) {
-          size *= 1024;
-        }
-        if (result.length > size) {
-          result = result.slice(-size);
-        }
+      }
+      if (typeof result === "string" && result.length > sliceSize) {
+        result = result.slice(-sliceSize);
       }
       ctx.body = result;
     } catch (err) {

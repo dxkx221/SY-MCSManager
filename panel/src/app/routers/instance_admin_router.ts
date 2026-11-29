@@ -21,6 +21,28 @@ import { systemConfig } from "../setting";
 
 const router = new Router({ prefix: "/instance" });
 
+/**
+ * 拒绝把实例工作目录设置成磁盘根目录。
+ *
+ * 为什么必须拦：daemon 的文件管理器以实例 cwd 为根，而 FileManager 里
+ * `isRootTopRath()` 对 topPath === "/" 会**无条件放行**所有路径校验
+ * （见 daemon/service/system_file.ts）。也就是说 cwd 一旦是 "/"，
+ * 该实例的文件管理接口就等价于"整台机器的任意文件读写"，配合模组/配置
+ * 编辑即可直接拿到服务器控制权。
+ *
+ * 正常业务里没人需要把实例根目录设成 "/"，所以这里直接拒绝，属于零误伤。
+ */
+function assertInstanceCwdSafe(config: any) {
+  if (!config || typeof config !== "object") return;
+  const raw = config.cwd;
+  if (raw == null) return;
+  const text = String(raw).trim().replace(/\\/g, "/");
+  if (!text) return;
+  if (text === "/" || text === "//" || /^[a-zA-Z]:\/?$/.test(text)) {
+    throw new Error("实例工作目录不能设置为磁盘根目录");
+  }
+}
+
 // [Low-level Permission]
 // Get the details of an instance
 router.get(
@@ -62,6 +84,7 @@ router.post(
     try {
       const daemonId = String(ctx.query.daemonId);
       const config = ctx.request.body;
+      assertInstanceCwdSafe(config);
       const remoteService = RemoteServiceSubsystem.getInstance(daemonId);
       const result = await new RemoteRequest(remoteService).request("instance/new", config);
       ctx.body = result;
@@ -89,6 +112,7 @@ router.post(
       const daemonId = String(ctx.query.daemonId);
       // const uploadDir = String(ctx.query.upload_dir);
       const config = ctx.request.body;
+      assertInstanceCwdSafe(config);
       const remoteService = RemoteServiceSubsystem.getInstance(daemonId);
       if (!remoteService) throw new Error($t("TXT_CODE_dd559000") + ` Daemon ID: ${daemonId}`);
       const result = await new RemoteRequest(remoteService).request("instance/new", config);
@@ -136,6 +160,7 @@ router.put(
       const daemonId = String(ctx.query.daemonId);
       const instanceUuid = String(ctx.query.uuid);
       const config = ctx.request.body;
+      assertInstanceCwdSafe(config);
       const remoteService = RemoteServiceSubsystem.getInstance(daemonId);
       const result = await new RemoteRequest(remoteService).request("instance/update", {
         instanceUuid,

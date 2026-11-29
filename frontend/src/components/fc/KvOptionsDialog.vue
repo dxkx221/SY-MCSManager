@@ -4,9 +4,9 @@ import type { MountComponent } from "@/types";
 import type { AntColumnsType, AntTableCell } from "@/types/ant";
 import { MinusCircleOutlined, PlusCircleOutlined } from "@ant-design/icons-vue";
 import { type FormInstance } from "ant-design-vue";
-import _ from "lodash";
 import { computed, h, ref } from "vue";
 import { emptyValueValidator, reportValidatorError } from "../../tools/validator";
+import cloneDeep from "lodash/cloneDeep";
 
 interface Props extends MountComponent {
   title: string;
@@ -19,7 +19,7 @@ interface Props extends MountComponent {
 }
 
 const props = defineProps<Props>();
-const dataSource = ref<any[]>(props.data instanceof Array ? _.cloneDeep(props.data) : []);
+const dataSource = ref<any[]>(props.data instanceof Array ? cloneDeep(props.data) : []);
 
 const open = ref(true);
 const formInstance = ref<FormInstance>();

@@ -120,6 +120,13 @@ const errorMsgWithParams = $t("TXT_CODE_INSTANCE_ERROR", {
   - Pass data via **props**.
   - Emit events upward instead of mutating parent state directly.
 
+### 5.4 Admin and Mobile Layout
+
+- Give each workflow one clearly visible primary action. Use a single, labeled dropdown for related secondary actions when it reduces clutter; do not hide the primary action or create nested menus by default.
+- Reuse the existing layout and theme primitives. Keep filters aligned, avoid nested decorative cards, and let long labels wrap or give them enough room.
+- Check at narrow phone widths. Do not make type or controls smaller to fit; keep at least 44px touch targets for primary controls and allow wrapping or local table scrolling.
+- Preserve permissions, destructive-action confirmations, and links to individual sections. Verify changed menu actions, keyboard access, and responsive layouts before deploying.
+
 ## 6. How AI Assistants Should Behave in This Repo
 
 - Respect all rules above when proposing or editing code.

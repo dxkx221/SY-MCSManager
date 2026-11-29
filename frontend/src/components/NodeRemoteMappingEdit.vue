@@ -2,8 +2,8 @@
 import { t } from "@/lang/i18n";
 import { useVModel } from "@vueuse/core";
 import { Form } from "ant-design-vue";
-import _ from "lodash";
 import { watch, type PropType } from "vue";
+import cloneDeep from "lodash/cloneDeep";
 
 type RemoteMappingItem = IPanelOverviewRemoteMappingResponse;
 
@@ -75,7 +75,7 @@ watch(remoteMappings, () => {
       <template #footer>
         <a-list-item>
           <div class="center-container w-full">
-            <a-button @click="remoteMappings.push(_.cloneDeep(DEFAULT_MAPPING))">
+            <a-button @click="remoteMappings.push(cloneDeep(DEFAULT_MAPPING))">
               {{ t("TXT_CODE_8d8fbbf4") }}
             </a-button>
           </div>
@@ -146,7 +146,7 @@ watch(remoteMappings, () => {
   <template v-else>
     <a-space>
       {{ t("TXT_CODE_8036ea5e") }}
-      <a-button @click="remoteMappings.push(_.cloneDeep(DEFAULT_MAPPING))">
+      <a-button @click="remoteMappings.push(cloneDeep(DEFAULT_MAPPING))">
         {{ t("TXT_CODE_8d8fbbf4") }}
       </a-button>
     </a-space>

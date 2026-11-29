@@ -1,10 +1,19 @@
-import { init, graphic, type ECharts } from "echarts";
+import type { ECharts } from "echarts";
 import { onMounted, onUnmounted, ref } from "vue";
+
+/** echarts 近 1 MB，改成真正需要画图时才拉取，登录页不再为它付费。 */
+const loadEcharts = () => import("echarts");
+
+/** 与 new graphic.LinearGradient(0, 0, 0, 1, stops) 等价的声明式写法，免除对 graphic 的静态依赖。 */
+function verticalGradient(stops: Array<{ offset: number; color: string }>) {
+  return { type: "linear" as const, x: 0, y: 0, x2: 0, y2: 1, colorStops: stops };
+}
 
 export function useSimpleChart(dom: string) {
   let chart = ref<ECharts>();
 
-  onMounted(() => {
+  onMounted(async () => {
+    const { init } = await loadEcharts();
     chart.value = init(document.getElementById(dom));
     chart.value.setOption(getSimpleChartDefaultOption());
   });
@@ -23,7 +32,8 @@ export function useSimpleChart(dom: string) {
 export function useOverviewChart(dom: string) {
   let chart = ref<ECharts>();
 
-  onMounted(() => {
+  onMounted(async () => {
+    const { init } = await loadEcharts();
     chart.value = init(document.getElementById(dom));
     chart.value.setOption(getChartDefaultOption());
   });
@@ -132,7 +142,7 @@ function getChartDefaultOption() {
           shadowBlur: 4
         },
         areaStyle: {
-          color: new graphic.LinearGradient(0, 0, 0, 1, [
+          color: verticalGradient([
             { offset: 0, color: "rgba(67, 145, 250, 0.55)" },
             { offset: 0.6, color: "rgba(40, 100, 210, 0.15)" },
             { offset: 1, color: "rgba(17, 60, 150, 0)" }
@@ -224,7 +234,7 @@ function getSimpleChartDefaultOption() {
           shadowBlur: 4
         },
         areaStyle: {
-          color: new graphic.LinearGradient(0, 0, 0, 1, [
+          color: verticalGradient([
             {
               offset: 0,
               color: "rgba(67, 145, 250, 0.55)"

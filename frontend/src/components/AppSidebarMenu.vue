@@ -30,6 +30,7 @@ import {
 import type { Key } from "ant-design-vue/es/table/interface";
 import { computed, ref, type Component } from "vue";
 import { useRoute } from "vue-router";
+import { getRouteIcon } from "@/config/navIcons";
 
 const route = useRoute();
 const { sidebarItems, handleToPage } = useHeaderMenus();
@@ -118,26 +119,6 @@ const activeRoutePath = computed(() => {
 
 const isRouteActive = (path: string): boolean => activeRoutePath.value === path;
 
-const routePathIcons: Record<string, Component> = {
-  "/instances": AppstoreOutlined,
-  "/market": ShopOutlined,
-  "/overview": AreaChartOutlined,
-  "/users": TeamOutlined,
-  "/node": ApartmentOutlined,
-  "/settings": SettingOutlined,
-  "/customer": UserOutlined,
-  "/login": LoginOutlined,
-  "/shop": ShoppingOutlined,
-  "/announcements": NotificationOutlined,
-  "/collaboration": TeamOutlined,
-  "/collaboration/shared": ShareAltOutlined,
-  "/collaboration/inbox": BellOutlined,
-  "/_open_page": LinkOutlined
-};
-
-const getRouteIcon = (path: string): Component => {
-  return routePathIcons[path] ?? MenuOutlined;
-};
 
 const getItemKey = (entry: SidebarEntry, index: number): string => {
   if (entry.type === "divider") return "sidebar-divider";

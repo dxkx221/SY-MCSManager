@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useScreen } from "@/hooks/useScreen";
 import {
+  AppstoreOutlined,
   DeleteOutlined,
   DownOutlined,
   InfoCircleOutlined,
@@ -25,6 +26,7 @@ const { isPhone } = useScreen();
 
 <template>
   <a-table
+              :scroll="{ x: 'max-content' }"
     :loading="loading"
     :data-source="dataSource"
     :columns="columns"
@@ -32,8 +34,16 @@ const { isPhone } = useScreen();
     class="mb-6"
     :size="isPhone ? 'small' : 'middle'"
     :pagination="pagination"
-    @change="(p: any) => emit('change', p)"
+    @change="(p: any) =>
+      emit('change', p)"
   >
+    <!-- 本地模组为空时的说明（ASCII 后备注释见下方样式块） -->
+    <template #emptyText>
+      <div class="mod-empty-state">
+        <AppstoreOutlined class="mod-empty-icon" />
+        <div class="mod-empty-title">{{ t("TXT_CODE_MOD_LOCAL_EMPTY") }}</div>
+      </div>
+    </template>
     <template #headerCell="{ column }">
       <span v-if="column.title" class="font-bold">{{ column.title }}</span>
     </template>
@@ -188,3 +198,28 @@ const { isPhone } = useScreen();
     </template>
   </a-table>
 </template>
+
+<style lang="scss" scoped>
+/* 模组列表空状态：统一图标 + 说明的排版，避免只剩一行默认“暂无数据” */
+.mod-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 16px;
+  text-align: center;
+
+  .mod-empty-icon {
+    font-size: 34px;
+    margin-bottom: 10px;
+    color: var(--color-gray-6);
+    opacity: 0.7;
+  }
+
+  .mod-empty-title {
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--color-gray-8);
+  }
+}
+</style>

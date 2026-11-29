@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import CardPanel from "@/components/CardPanel.vue";
 import { router } from "@/config/router";
 import { t } from "@/lang/i18n";
@@ -65,23 +65,39 @@ const { updateUserInfo, isAdmin, state: appConfig } = useAppStateStore();
 const loginStep = ref(0);
 const is2Fa = ref(false);
 
+/**
+ * 并行执行真实请求与"最短可见时间"，两者都结束后返回请求结果。
+ *
+ * 这里原来写的是三条无条件的 sleep(600) / sleep(600) / sleep(1000)，
+ * 硬生生给每次登录加了 2.2 秒空等 —— 而这才是"登录有点长"的主因，
+ * 服务端 bcrypt 校验其实只要 171 ms。
+ * 现在动画依然完整播放，但节奏由真实请求决定：请求快就快，请求慢也不至于一闪而过。
+ */
+const withMinimumDelay = async <T>(work: Promise<T>, ms: number): Promise<T> => {
+  const [outcome] = await Promise.allSettled([work, sleep(ms)]);
+  if (outcome.status === "rejected") throw outcome.reason;
+  return outcome.value as T;
+};
+
 const handleLogin = async () => {
   if (!formData.username.trim() || !formData.password.trim()) {
     return message.error(t("TXT_CODE_c846074d"));
   }
   try {
     loginStep.value++;
-    await sleep(600);
-    const result = await login({
-      data: formData
-    });
+    // 请求立刻发出，与"登录中"这一屏动画并行
+    const result = await withMinimumDelay(
+      login({
+        data: formData
+      }),
+      240
+    );
     if (result.value === "NEED_2FA") {
       loginStep.value = 0;
       is2Fa.value = true;
       return;
     }
     is2Fa.value = false;
-    await sleep(600);
     await handleNext();
   } catch (error: any) {
     loginStep.value = 0;
@@ -91,9 +107,9 @@ const handleLogin = async () => {
 
 const handleNext = async () => {
   try {
-    await updateUserInfo();
+    await withMinimumDelay(updateUserInfo(), 260);
     loginStep.value++;
-    await sleep(1000);
+    await sleep(200);
     loginSuccess();
   } catch (error: any) {
     console.error(error);
@@ -125,17 +141,20 @@ const handleSsoLogin = () => {
 };
 
 onMounted(async () => {
+  // login_info / register_status / sso_config 三个请求彼此独立。
+  // 原来是一个 await 接一个 await，白白多花两个 RTT（约 200 ms）；
+  // 这里先全部并发发出去，再按依赖顺序取结果。
+  const registerTask = check注册Status();
+  const ssoTask = ssoConfig()
+    .execute()
+    .then((res) => res?.value ?? null)
+    .catch(() => null);
+
   await execute();
   if (!appConfig.isInstall) router.push({ path: "/install" });
 
-  await check注册Status();
-
-  try {
-    const res = await ssoConfig().execute();
-    if (res.value) ssoInfo.value = res.value;
-  } catch {
-    // SSO config may not be available
-  }
+  const [, sso] = await Promise.all([registerTask, ssoTask]);
+  if (sso) ssoInfo.value = sso;
 
   if (ssoInfo.value?.enabled && ssoInfo.value?.autoRedirect) {
     const query = router.currentRoute.value.query;

@@ -11,17 +11,55 @@ export function isNumberValidator(value: any) {
   return Promise.resolve();
 }
 
+const HIDDEN_ADDRESS = "[地址已隐藏]";
+
+/**
+ * 隐去错误文本里可能泄露的后端定址。
+ *
+ * 为什么必须做：面板的错误弹窗会把后端抛出的原始错误原样展示，
+ * 而 Node 的 ECONNREFUSED / ETIMEDOUT 会自带 "IP:端口"，socket.io 的
+ * xhr poll error 也可能带完整 URL。普通用户点到一次就能拿到节点地址，
+ * 进而绕过前置反向代理直连后端（我们所有的限流都在代理层）。
+ *
+ * 处理顺序很关键：先处理带协议的完整 URL，再处理裸 IP，最后才是主机名，
+ * 否则 URL 被拆碎后残留协议片段。
+ */
+export function scrubBackendAddress(input: unknown): string {
+  let text = String(input ?? "");
+  if (!text) return text;
+
+  // 1) ECONNREFUSED 162.251.92.16:24444 —— 保留错误码，隐去地址
+  text = text.replace(
+    /\b(ECONNREFUSED|ECONNRESET|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|ENOTFOUND|EAI_AGAIN)\s+(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?/gi,
+    "$1 " + HIDDEN_ADDRESS
+  );
+
+  // 2) 完整 URL：保留协议，隐去主机与端口
+  text = text.replace(/\b(https?|wss?|ftp):\/\/[^\s"'`)\]}，。]+/gi, "$1://" + HIDDEN_ADDRESS);
+
+  // 3) 裸 IPv4（可带端口）。四段才匹配，不会误伤 1.11.23 这类版本号
+  text = text.replace(/\b(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?\b/g, HIDDEN_ADDRESS);
+
+  // 4) 主机名:端口，例如 daemon.internal:24444
+  text = text.replace(/\b(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d{1,5})\b/gi, HIDDEN_ADDRESS);
+
+  // 5) 方括号 IPv6，可带端口
+  text = text.replace(/\[[0-9a-f:.]+\](?::\d{1,5})?/gi, HIDDEN_ADDRESS);
+
+  return text;
+}
+
 export function getValidatorErrorMsg(error: any, def: string = "") {
-  if (error.message) {
-    return error.message;
+  if (error?.message) {
+    return scrubBackendAddress(error.message);
   }
-  if (error.errorFields instanceof Array) {
-    return String(error.errorFields[0]?.errors[0] || "");
+  if (error?.errorFields instanceof Array) {
+    return scrubBackendAddress(String(error.errorFields[0]?.errors[0] || ""));
   }
   if (error === null || error === undefined) {
     return def;
   }
-  return String(error);
+  return scrubBackendAddress(String(error));
 }
 
 export function reportValidatorError(error: any) {

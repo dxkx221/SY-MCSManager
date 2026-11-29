@@ -12,17 +12,36 @@ import {
 import { remoteNodeList } from "@/services/apis";
 import { message, Modal } from "ant-design-vue";
 import { reportErrorMsg } from "@/tools/validator";
-import { computed, onMounted, ref } from "vue";
-import { ApiOutlined, DeleteOutlined, EditOutlined } from "@ant-design/icons-vue";
+import { computed, onMounted, ref, type ComponentPublicInstance } from "vue";
+import { ApiOutlined, DeleteOutlined, DownOutlined, EditOutlined } from "@ant-design/icons-vue";
 import { useDockerNetworkModes } from "@/hooks/useDockerNetworkModes";
 import { t } from "@/lang/i18n";
 
-defineProps<{ card: LayoutCard }>();
+defineProps<{ card: LayoutCard; embedded?: boolean }>();
 
 // ─── 套餐列表 ───
 const plans = ref<RedeemPlanItem[]>([]);
 const planNodes = ref<any[]>([]);
 const plansLoading = ref(false);
+const openPlanActions = ref<string>();
+let planActionTrigger: HTMLElement | null = null;
+
+const setPlanActionsOpen = (id: string, open: boolean) => {
+  if (open) openPlanActions.value = id;
+  else if (openPlanActions.value === id) openPlanActions.value = undefined;
+};
+
+const focusPlanActions = (button: Element | ComponentPublicInstance | null) => {
+  const element = button instanceof HTMLElement ? button : (button as ComponentPublicInstance | null)?.$el;
+  if (element instanceof HTMLElement) {
+    requestAnimationFrame(() => element.isConnected && element.focus());
+  }
+};
+
+const closePlanActions = () => {
+  openPlanActions.value = undefined;
+  planActionTrigger?.focus();
+};
 
 const showPlanForm = ref(false);
 const editingPlan = ref<RedeemPlanItem | null>(null);
@@ -284,15 +303,16 @@ onMounted(() => { loadData(); });
 </script>
 
 <template>
-  <CardPanel>
-    <template #title>{{ card.title || "套餐管理" }}</template>
+  <CardPanel :class="{ 'plan-manage-embedded': embedded }" :padding="!embedded" :full-height="!embedded">
+    <template v-if="!embedded" #title>{{ card.title || "套餐管理" }}</template>
     <template #body>
       <div class="plan-manage-card">
-        <div class="mb-16" style="text-align: right">
-          <a-button type="primary" @click="openNewPlan">新建套餐</a-button>
+        <div class="plan-toolbar">
+          <a-button type="primary" class="plan-create-button" @click="openNewPlan">新建套餐</a-button>
         </div>
 
         <a-table
+          :scroll="{ x: 'max-content' }"
           :columns="planColumns"
           :data-source="plans"
           :loading="plansLoading"
@@ -304,15 +324,43 @@ onMounted(() => { loadData(); });
               {{ formatDuration(record as RedeemPlanItem) }}
             </template>
             <template v-else-if="column.key === 'actions'">
-              <a-button size="small" type="link" @click="openEditPlan(record as RedeemPlanItem)">
-                <EditOutlined />
-              </a-button>
-              <a-button size="small" type="link" @click="openSupplySettings(record as RedeemPlanItem)">
-                <ApiOutlined /> {{ t("PLAN_SUPPLY_API") }}
-              </a-button>
-              <a-button size="small" type="link" danger @click="handleDeletePlan(record.id)">
-                <DeleteOutlined />
-              </a-button>
+              <div class="plan-row-actions">
+                <a-button type="link" @click="openEditPlan(record as RedeemPlanItem)">
+                  <template #icon><EditOutlined /></template>
+                  {{ t("TXT_CODE_EDIT") }}
+                </a-button>
+                <a-dropdown
+                  :open="openPlanActions === record.id"
+                  :trigger="['click']"
+                  placement="bottomRight"
+                  @open-change="setPlanActionsOpen(record.id, $event)"
+                >
+                  <a-button
+                    :aria-expanded="openPlanActions === record.id"
+                    @click="planActionTrigger = $event.currentTarget as HTMLElement"
+                  >
+                    {{ t("NAV_MORE_ACTIONS") }} <DownOutlined aria-hidden="true" />
+                  </a-button>
+                  <template #overlay>
+                    <div class="plan-action-dropdown" @keydown.esc.stop.prevent="closePlanActions">
+                      <a-button
+                        v-if="openPlanActions === record.id"
+                        :ref="focusPlanActions"
+                        type="text"
+                        block
+                        @click="closePlanActions(); openSupplySettings(record as RedeemPlanItem)"
+                      >
+                        <template #icon><ApiOutlined /></template>
+                        {{ t("PLAN_SUPPLY_API") }}
+                      </a-button>
+                      <a-button type="text" danger block @click="closePlanActions(); handleDeletePlan(record.id)">
+                        <template #icon><DeleteOutlined /></template>
+                        {{ t("TXT_CODE_6f2c1806") }}
+                      </a-button>
+                    </div>
+                  </template>
+                </a-dropdown>
+              </div>
             </template>
           </template>
         </a-table>
@@ -327,17 +375,17 @@ onMounted(() => { loadData(); });
           <a-form :model="planForm" layout="vertical">
             <!-- 基本信息 -->
             <a-row :gutter="16">
-              <a-col :span="8">
+              <a-col :xs="24" :sm="8">
                 <a-form-item label="套餐名称">
                   <a-input v-model:value="planForm.name" placeholder="可选，留空用镜像名" />
                 </a-form-item>
               </a-col>
-              <a-col :span="8">
+              <a-col :xs="24" :sm="8">
                 <a-form-item label="时长单位">
                   <a-select v-model:value="planForm.durationUnit" :options="durationUnits" />
                 </a-form-item>
               </a-col>
-              <a-col :span="8" v-if="planForm.durationUnit !== 'permanent'">
+              <a-col :xs="24" :sm="8" v-if="planForm.durationUnit !== 'permanent'">
                 <a-form-item label="时长数值">
                   <a-input-number v-model:value="planForm.durationValue" :min="1" :max="9999" style="width: 100%" />
                 </a-form-item>
@@ -346,17 +394,17 @@ onMounted(() => { loadData(); });
 
             <!-- 资源 -->
             <a-row :gutter="16">
-              <a-col :span="8">
+              <a-col :xs="24" :sm="8">
                 <a-form-item label="内存 (MB)">
                   <a-input-number v-model:value="planForm.memory" :min="0" :step="256" style="width: 100%" placeholder="例如 2048" />
                 </a-form-item>
               </a-col>
-              <a-col :span="8">
+              <a-col :xs="24" :sm="8">
                 <a-form-item label="CPU">
                   <a-input-number v-model:value="planForm.cpu" :min="0" :max="100" style="width: 100%" placeholder="例如 2" />
                 </a-form-item>
               </a-col>
-              <a-col :span="8">
+              <a-col :xs="24" :sm="8">
                 <a-form-item label="磁盘上限 (MB)">
                   <a-input-number v-model:value="planForm.maxSpace" :min="0" :step="1024" style="width: 100%" placeholder="0=不限制" />
                 </a-form-item>
@@ -365,12 +413,12 @@ onMounted(() => { loadData(); });
 
             <!-- Docker 镜像 + 节点 -->
             <a-row :gutter="16">
-              <a-col :span="12">
+              <a-col :xs="24" :sm="12">
                 <a-form-item label="Docker 镜像" required>
                   <a-input v-model:value="planForm.image" placeholder="例如：itzg/minecraft-server" />
                 </a-form-item>
               </a-col>
-              <a-col :span="12">
+              <a-col :xs="24" :sm="12">
                 <a-form-item label="部署节点" required>
                   <a-select
                     v-model:value="planForm.daemonId"
@@ -461,12 +509,12 @@ onMounted(() => { loadData(); });
             <!-- 实例命名 -->
             <a-divider>实例命名规则</a-divider>
             <a-row :gutter="16">
-              <a-col :span="12">
+              <a-col :xs="24" :sm="12">
                 <a-form-item label="名称前缀">
                   <a-input v-model:value="planForm.namePrefix" placeholder="例如：MC-" />
                 </a-form-item>
               </a-col>
-              <a-col :span="12">
+              <a-col :xs="24" :sm="12">
                 <a-form-item label="后缀类型">
                   <a-select v-model:value="planForm.nameSuffixType" :options="suffixTypes" />
                 </a-form-item>
@@ -501,17 +549,17 @@ onMounted(() => { loadData(); });
           />
           <a-form layout="vertical">
             <a-form-item :label="t('PLAN_SUPPLY_API_ENDPOINT')">
-              <a-typography-text code>{{ supplyApiEndpoint }}?count=100</a-typography-text>
+              <a-typography-text code class="supply-api-endpoint">{{ supplyApiEndpoint }}?count=100</a-typography-text>
               <a-typography-text type="secondary">{{ t("PLAN_SUPPLY_API_COUNT_HINT") }}</a-typography-text>
             </a-form-item>
             <a-form-item :label="t('PLAN_SUPPLY_API_AUTH')">
               <a-typography-text code>{{ t("PLAN_SUPPLY_API_AUTH_HEADER") }}</a-typography-text>
             </a-form-item>
             <a-form-item v-if="supplyToken" :label="t('PLAN_SUPPLY_API_TOKEN_ONCE')">
-              <a-input-group compact>
-                <a-input :value="supplyToken" readonly style="width: calc(100% - 90px)" />
+              <div class="supply-token-row">
+                <a-input :value="supplyToken" readonly />
                 <a-button @click="copySupplyToken">{{ t("PLAN_SUPPLY_API_COPY") }}</a-button>
-              </a-input-group>
+              </div>
             </a-form-item>
             <a-tag v-if="supplyPlan?.supplyApiEnabled" color="green">{{ t("PLAN_SUPPLY_API_ACTIVE") }}</a-tag>
             <a-space wrap>
@@ -538,9 +586,65 @@ onMounted(() => { loadData(); });
 </template>
 
 <style scoped lang="scss">
+.plan-manage-embedded {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+}
 .plan-manage-card {
+  min-width: 0;
   padding: 16px;
   text-align: left;
 }
-.mb-16 { margin-bottom: 16px; }
+
+.plan-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 16px;
+}
+
+.plan-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.plan-action-dropdown {
+  padding: 4px;
+  background: var(--surface-elevated, var(--background-color-white));
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  box-shadow: 0 6px 18px var(--card-shadow-color);
+}
+
+.plan-action-dropdown :deep(.ant-btn) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+.supply-token-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.supply-api-endpoint {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 575px) {
+  .plan-manage-card { padding: 0; }
+  .plan-create-button { width: 100%; }
+  .plan-row-actions :deep(.ant-btn),
+  .plan-action-dropdown :deep(.ant-btn),
+  .plan-create-button,
+  .supply-token-row :deep(.ant-btn) { min-height: 44px; }
+  .supply-token-row { grid-template-columns: minmax(0, 1fr); }
+}
 </style>

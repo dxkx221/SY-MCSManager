@@ -88,8 +88,43 @@ export function loginSuccess(ctx: Koa.ParameterizedContext, userName: string) {
   return String(ctx.session["token"]);
 }
 
+/**
+ * 取真实客户端 IP。
+ *
+ * 为什么不能直接用 ctx.ip：
+ *   面板部署在反向代理后面（阿里云 nginx → 面板端口），Koa 的 proxy 模式是
+ *   关的（reverseProxyMode=false），所以 ctx.ip 拿到的是**代理的地址**——
+ *   在本机回环转发时就是 127.0.0.1。结果是全站用户共用一个失败计数键：
+ *     · 11 次失败就把所有人的登录一起锁死（攻击者十几个请求即可 DoS 登录）
+ *     · 任意用户登录成功又会把这个共享键清零，导致真正的攻击者封不住
+ *     · 审计日志里全是 127.0.0.1，事后无法追查来源
+ *
+ * 入口 nginx 的 @panel 里写了 `proxy_set_header X-Real-IP $remote_addr;`，
+ * 它会用真实对端地址**覆盖**客户端自带的同名头，所以这个头是可信的；
+ * 但只有在直连对端确实是我们自己的 nginx（回环/内网/阿里云入口）时才采信，
+ * 避免有人直连面板端口时用伪造的 X-Real-IP 轮换身份绕过封禁。
+ */
+const TRUSTED_PROXY_PEERS = new Set([
+  "127.0.0.1",
+  "::1",
+  "47.122.116.226", // 阿里云入口（mcs_primary 方向）
+  "162.251.92.16", // 中间机自身
+  "103.205.240.51" // 入口机
+]);
+
+function normalizeIp(value: unknown): string {
+  return String(value ?? "")
+    .trim()
+    .replace(/^::ffff:/i, "");
+}
+
 export function getLoginIp(ctx: Koa.ParameterizedContext) {
-  return ctx.ip ?? "";
+  const peer = normalizeIp(ctx.ip);
+  const forwarded = normalizeIp(ctx.request?.headers?.["x-real-ip"]);
+  if (forwarded && TRUSTED_PROXY_PEERS.has(peer)) {
+    return forwarded;
+  }
+  return peer;
 }
 
 export async function bind2FA(ctx: Koa.ParameterizedContext) {
@@ -221,8 +256,21 @@ export function checkBanIp(ctx: Koa.ParameterizedContext) {
 
   const ip = getLoginIp(ctx);
 
+  // 阈值做成可配置：运维只改 SystemConfig 即可调整，不必重新构建。
+  // 未配置时回落到代码默认值（10 次失败 / 10 分钟窗口 / 封禁 10 分钟 /
+  // 10 秒内最多 5 次尝试）。
+  const readPositiveInt = (key: string): number | undefined => {
+    const v = Number((systemConfig as any)?.[key]);
+    return Number.isFinite(v) && v > 0 ? v : undefined;
+  };
+
   const { decision, newlyBanned } = registerFailureAttempt(ipMap, ip, {
-    loginCheckIp: systemConfig?.loginCheckIp === true
+    loginCheckIp: systemConfig?.loginCheckIp === true,
+    maxFailures: readPositiveInt("loginFailedMax"),
+    windowMs: readPositiveInt("loginFailedWindowMs"),
+    banDurationMs: readPositiveInt("loginBanDurationMs"),
+    rateMax: readPositiveInt("loginRateMax"),
+    rateWindowMs: readPositiveInt("loginRateWindowMs")
   });
 
   if (newlyBanned) {

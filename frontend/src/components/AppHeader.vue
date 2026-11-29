@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import logo from "@/assets/logo.png";
 import { useHeaderMenus } from "@/hooks/useHeaderMenus";
+import { getRouteIcon } from "@/config/navIcons";
 import { useScreen } from "@/hooks/useScreen";
 import { t } from "@/lang/i18n";
 import { useAppConfigStore } from "@/stores/useAppConfigStore";
 import { useAppStateStore } from "@/stores/useAppStateStore";
 import { useLayoutContainerStore } from "@/stores/useLayoutContainerStore";
-import { MenuUnfoldOutlined, MoreOutlined } from "@ant-design/icons-vue";
+import { MoreOutlined } from "@ant-design/icons-vue";
 import { computed, h } from "vue";
 import { useRoute } from "vue-router";
 import CardPanel from "./CardPanel.vue";
@@ -45,13 +46,32 @@ const handleMobileAppMenuClick = (key: string | number): void => {
   (item.click as (value?: string) => void)(optionValue);
 };
 
-const openPhoneMenu = (b = false) => {
-  containerState.showPhoneMenu = b;
-};
+/**
+ * 手机抽屉里的导航项。
+ * 排除 onlyDisplayEditMode 的路由（例如 /_open_page「打开页面」）：
+ * 这类路由只在布局编辑模式下有意义，正常浏览时点进去就是一张没有卡片的空页。
+ */
+const phoneMenuItems = computed(() =>
+  menus.value
+    .filter((item) => !(item.meta as any)?.onlyDisplayEditMode)
+    .map((item) => {
+      // 图标解析放在这里并容错：万一图标表出问题（循环依赖、导出缺失），
+      // 也只是少个图标，不能让整个页面在打开抽屉时崩成白屏。
+      let icon: any = null;
+      try {
+        icon = getRouteIcon(item.path);
+      } catch (_) {
+        icon = null;
+      }
+      return { ...item, icon };
+    })
+);
 </script>
 
 <template>
-  <header class="app-header-wrapper" :style="headerStyle">
+  <!-- 手机上这个 fixed 骨架是空的（内容都在下面的 for-phone 头部里），
+       留着只会在屏幕最顶部画一条边框阴影线，所以直接不渲染 -->
+  <header v-if="!isPhone" class="app-header-wrapper" :style="headerStyle">
     <div v-if="!isPhone" class="app-header-content">
       <nav class="btns">
         <a href="." style="margin-right: 12px">
@@ -118,13 +138,11 @@ const openPhoneMenu = (b = false) => {
         <div class="phone-header-inner">
           <div class="phone-header-row">
             <div class="phone-header-actions phone-header-actions--left">
-              <a-button
-                v-if="appState.userInfo"
-                type="text"
-                :icon="h(MenuUnfoldOutlined)"
-                size="small"
-                @click="openPhoneMenu(true)"
-              ></a-button>
+              <!--
+                手机端改由底部常驻标签栏承担导航，这里不再放 ☰：
+                抽屉是懒渲染的浮层，一旦渲染出错会把整棵树带崩（表现为整屏白屏），
+                干脆在手机上完全不渲染它。
+              -->
             </div>
             <div class="phone-header-logo">
               <img :src="logoImage || logo" alt="MCSManager" @error="handleLogoError" />
@@ -169,7 +187,7 @@ const openPhoneMenu = (b = false) => {
   </header>
 
   <a-drawer
-    v-if="appState.userInfo"
+    v-if="!isPhone && appState.userInfo"
     class="phone-menu-drawer"
     :height="isPhone ? 'min(76dvh, 620px)' : 500"
     title="导航菜单"
@@ -179,13 +197,17 @@ const openPhoneMenu = (b = false) => {
   >
     <div class="phone-menu">
       <div
-        v-for="item in menus"
+        v-for="item in phoneMenuItems"
         :key="item.path"
         class="phone-menu-btn"
         :class="{ 'phone-menu-btn-active': isRouteActive(item.path) }"
         @click="handleToPage(item.path)"
       >
-        {{ item.name }}
+        <component :is="item.icon" v-if="item.icon" class="phone-menu-icon" />
+        <span class="phone-menu-label">{{ item.name }}</span>
+      </div>
+      <div v-if="phoneMenuItems.length === 0" class="phone-menu-empty">
+        没有可用的导航项，请下拉刷新页面重试
       </div>
     </div>
   </a-drawer>
@@ -212,8 +234,33 @@ const openPhoneMenu = (b = false) => {
     border-radius: 12px;
     background: var(--surface-inner);
     color: var(--text-primary);
-    text-align: center;
     overflow-wrap: anywhere;
+    /* 图标 + 文字同行左对齐：比纯文字居中更容易扫读，也与底部导航图标一致 */
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    text-align: left;
+    line-height: 1.25;
+  }
+
+  .phone-menu-icon {
+    flex: 0 0 auto;
+    font-size: 16px;
+    opacity: 0.85;
+  }
+
+  .phone-menu-empty {
+    padding: 24px 12px;
+    text-align: center;
+    font-size: 13px;
+    color: var(--text-muted, var(--color-gray-6));
+  }
+
+  .phone-menu-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .phone-menu-btn-active {
     background-color: var(--accent-soft);
@@ -235,6 +282,9 @@ const openPhoneMenu = (b = false) => {
   min-height: calc(52px + env(safe-area-inset-top));
   width: 100%;
   padding-top: env(safe-area-inset-top);
+  /* 头部与下面第一张卡片之间要留出呼吸位：原来这段间距是靠面包屑的 padding 撑的，
+     面包屑在手机上隐藏后就贴在一起了 */
+  margin-bottom: 14px;
   box-sizing: border-box;
 
   .card-panel {
@@ -307,8 +357,29 @@ const openPhoneMenu = (b = false) => {
   box-shadow: 0 -16px 44px rgba(0, 0, 0, 0.16);
 }
 
+/*
+ * 抽屉的底色和标题色必须显式给死。
+ * 之前只调了内边距，完全依赖 Ant 的 token；一旦主题变量没生效，
+ * 就会出现"白底白字 + 一片空白面板"，看起来跟整页崩掉一样。
+ */
+.phone-menu-drawer :deep(.ant-drawer-content),
+.phone-menu-drawer :deep(.ant-drawer-body) {
+  background: var(--surface-card, var(--background-color-white, #ffffff));
+}
+
 .phone-menu-drawer :deep(.ant-drawer-header) {
   padding: 12px 16px 8px;
+  background: var(--surface-card, var(--background-color-white, #ffffff));
+  border-bottom: 1px solid var(--border-subtle, var(--card-border-color, rgba(0, 0, 0, 0.06)));
+}
+
+.phone-menu-drawer :deep(.ant-drawer-title) {
+  color: var(--text-primary, var(--text-color, #1f1f1f));
+  font-weight: 600;
+}
+
+.phone-menu-drawer :deep(.ant-drawer-close) {
+  color: var(--text-secondary, var(--text-color, #666666));
 }
 
 .phone-menu-drawer :deep(.ant-drawer-body) {

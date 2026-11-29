@@ -11,8 +11,9 @@ import { useLayoutConfigStore } from "@/stores/useLayoutConfig";
 import { useLayoutContainerStore } from "@/stores/useLayoutContainerStore";
 import { useRouterParams } from "../hooks/useRouterParams";
 import { computed } from "vue";
+import { t } from "@/lang/i18n";
 
-const { containerState } = useLayoutContainerStore();
+const { containerState, changeDesignMode } = useLayoutContainerStore();
 const { currentRoutePath } = useRouterParams();
 const { getPageLayoutConfig } = useLayoutConfigStore();
 const currentLayoutConfig = computed(() => getPageLayoutConfig(currentRoutePath.value));
@@ -37,6 +38,10 @@ const showCardOperator = (card: ILayoutCard) => {
     card.type != PLACE_HOLDER_CARD && containerState.isDesignMode && targetId.value === card.id
   );
 };
+
+const computedSingleSettings = computed(
+  () => currentLayoutConfig.value.length === 1 && currentLayoutConfig.value[0].type === "Settings"
+);
 
 const getAdaptiveSpan = (width: number, breakpoint: "md" | "lg" | "xl" | "xxl") => {
   const span = Math.min(24, Math.max(1, width * 2));
@@ -118,15 +123,15 @@ const getAdaptiveSpan = (width: number, breakpoint: "md" | "lg" | "xl" | "xxl") 
 
     <div
       v-if="currentLayoutConfig.length <= 1 && currentLayoutConfig.length != 0"
-      :class="{ 'main-flex-center': !isPhone }"
+      :class="{ 'main-flex-center': !isPhone && !computedSingleSettings }"
     >
-      <a-row :gutter="[0, 0]" :align="'center' as any" style="width: 100%">
+      <a-row :gutter="[0, 0]" :align="computedSingleSettings ? 'top' : ('center' as any)" style="width: 100%">
         <a-col
           :span="24"
-          :md="getAdaptiveSpan(currentLayoutConfig[0].width, 'md')"
-          :lg="getAdaptiveSpan(currentLayoutConfig[0].width, 'lg')"
-          :xl="getAdaptiveSpan(currentLayoutConfig[0].width, 'xl')"
-          :xxl="getAdaptiveSpan(currentLayoutConfig[0].width, 'xxl')"
+          :md="computedSingleSettings ? 24 : getAdaptiveSpan(currentLayoutConfig[0].width, 'md')"
+          :lg="computedSingleSettings ? 24 : getAdaptiveSpan(currentLayoutConfig[0].width, 'lg')"
+          :xl="computedSingleSettings ? 24 : getAdaptiveSpan(currentLayoutConfig[0].width, 'xl')"
+          :xxl="computedSingleSettings ? 24 : getAdaptiveSpan(currentLayoutConfig[0].width, 'xxl')"
           class="layout-card-col transition-all-6"
         >
           <CardOperator v-if="containerState.isDesignMode" :card="currentLayoutConfig[0]" />
@@ -137,6 +142,22 @@ const getAdaptiveSpan = (width: number, breakpoint: "md" | "lg" | "xl" | "xxl") 
           />
         </a-col>
       </a-row>
+    </div>
+
+    <!--
+      布局里一张卡片都没有时，原来这个页面什么都不渲染 —— 用户看到的就是纯白屏，
+      会以为"点坏了"。这里给出明确说明和"进入编辑模式"的出口。
+    -->
+    <div v-if="currentLayoutConfig.length === 0" class="layout-empty-state">
+      <a-empty :description="t('TXT_CODE_LAYOUT_EMPTY_PAGE')">
+        <a-button
+          v-if="!containerState.isDesignMode"
+          type="primary"
+          @click="changeDesignMode(true)"
+        >
+          {{ t("TXT_CODE_LAYOUT_EMPTY_ACTION") }}
+        </a-button>
+      </a-empty>
     </div>
   </main>
 </template>
@@ -186,5 +207,12 @@ const getAdaptiveSpan = (width: number, breakpoint: "md" | "lg" | "xl" | "xxl") 
   margin: auto;
   padding-bottom: 20px;
   opacity: 1;
+}
+
+.layout-empty-state {
+  display: grid;
+  place-items: center;
+  min-height: 50vh;
+  padding: 24px 16px;
 }
 </style>

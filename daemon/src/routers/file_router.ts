@@ -179,7 +179,7 @@ routerApp.on("file/download_from_url", async (ctx, data) => {
     const url = data.url;
     const fileName = data.fileName;
 
-    if (!checkSafeUrl(url)) {
+    if (!(await checkSafeUrl(url))) {
       protocol.responseError(ctx, t("TXT_CODE_3fe1b194"), {
         disablePrint: true
       });
@@ -191,7 +191,20 @@ routerApp.on("file/download_from_url", async (ctx, data) => {
     const targetPath = fileManager.toAbsolutePath(fileName);
 
     // Start download in background
-    const fallbackUrl = data.fallbackUrl;
+    //
+    // 备用地址同样必须校验：旧实现只校验了主 URL，fallbackUrl 可以直接
+    // 指向 127.0.0.1 之类的内网地址，构成一个完整的 SSRF 旁路。
+    const rawFallbackUrl = data.fallbackUrl;
+    let fallbackUrl: string | undefined;
+    if (rawFallbackUrl) {
+      if (!(await checkSafeUrl(rawFallbackUrl))) {
+        protocol.responseError(ctx, t("TXT_CODE_3fe1b194"), {
+          disablePrint: true
+        });
+        return;
+      }
+      fallbackUrl = String(rawFallbackUrl);
+    }
 
     const maxDownloadFromUrlFileCount = globalConfiguration.config.maxDownloadFromUrlFileCount;
     if (

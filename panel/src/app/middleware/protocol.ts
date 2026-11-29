@@ -1,5 +1,7 @@
 import Koa from "koa";
 import { Stream } from "stream";
+import { scrubBackendAddress } from "../utils/scrub_address";
+import { logger } from "../service/log";
 import VisualDataSubsystem from "../service/visual_data";
 import { systemConfig } from "../setting";
 import { getVersion } from "../version";
@@ -22,7 +24,16 @@ export async function middleware(
   try {
     await next();
   } catch (error: any) {
-    ctx.body = error;
+    // 以前这里只把 error 塞进 ctx.body，不写任何日志，导致 5xx 在面板日志里
+    // 完全不留痕迹（排查只能靠 nginx 状态码反推）。这里统一落一条 warn，
+    // 带上请求方法/路径与错误原文，方便直接定位是哪个 handler 抛的。
+    logger.warn(
+      `[API ERROR] ${ctx.method} ${ctx.originalUrl || ctx.url} -> ${error?.message || String(error)}`
+    );
+    if (error?.stack) logger.warn(`[API ERROR STACK] ${error.stack}`);
+    // 被 throw 出来的字符串也可能夹带节点地址，这里直接打码；
+    // Error 对象交给下面的 Error 分支统一处理。
+    ctx.body = typeof error === "string" ? scrubBackendAddress(error) : error;
   }
 
   // Third-party supply endpoints must answer with their own documented schema
@@ -34,7 +45,9 @@ export async function middleware(
     // letting an Error object (or a null body) reach the HTTP layer.
     if (ctx.body instanceof Error) {
       ctx.status = 500;
-      ctx.body = JSON.stringify({ error: ctx.body.message || "Internal Server Error" });
+      ctx.body = JSON.stringify({
+        error: scrubBackendAddress(ctx.body.message || "Internal Server Error")
+      });
     } else if (ctx.status >= 500 || (ctx.status !== 401 && ctx.status !== 400 && (ctx.body === null || ctx.body === undefined))) {
       ctx.status = ctx.status >= 500 ? ctx.status : 500;
       ctx.body = JSON.stringify({ error: "Internal Server Error" });
@@ -59,7 +72,8 @@ export async function middleware(
     ctx.status = 500;
     ctx.body = JSON.stringify({
       status: ctx.status,
-      data: error.message,
+      // 节点地址不外泄：daemon 的原始错误常带 IP:端口
+      data: scrubBackendAddress(error.message),
       time: new Date().getTime()
     });
     return;
@@ -84,7 +98,14 @@ export async function middleware(
   // When the response text is a string, use normal formatting
   if (typeof ctx.body == "string") {
     const status = ctx.status;
-    const data = ctx.body;
+    // 只对错误响应打码：4xx/5xx 的字符串体才是错误文本。
+    //
+    // 2xx 的字符串体是正常业务数据，最典型的是控制台历史输出
+    // （/api/protected_instance/outputlog）与布局配置。控制台里常常带着
+    // 服务器公告、QQ 群、商店/第三方平台链接，甚至实例自己的公网地址 ——
+    // 这些是用户自己要展示给玩家的内容，一律打码会把它们整段抹成
+    // [地址已隐藏]，属于误伤。真实地址的防护由错误分支负责。
+    const data = status >= 400 ? scrubBackendAddress(ctx.body) : ctx.body;
     ctx.body = JSON.stringify({
       status,
       data,

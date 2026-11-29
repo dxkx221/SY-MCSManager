@@ -4,9 +4,9 @@ import type { MountComponent } from "@/types";
 import type { AntColumnsType, AntTableCell } from "@/types/ant";
 import { MinusCircleOutlined, PlusCircleOutlined } from "@ant-design/icons-vue";
 import { type FormInstance } from "ant-design-vue";
-import _ from "lodash";
 import { computed, h, onMounted, ref } from "vue";
 import { emptyValueValidator, reportValidatorError } from "../../tools/validator";
+import cloneDeep from "lodash/cloneDeep";
 
 interface DockerDeviceItem {
   PathOnHost: string;
@@ -63,7 +63,7 @@ type OperationType = "add" | "del";
 
 const operation = (type: OperationType, index = 0) => {
   if (type === "add") {
-    dataSource.value.push(_.cloneDeep(emptyDeviceItem));
+    dataSource.value.push(cloneDeep(emptyDeviceItem));
   } else {
     dataSource.value.splice(index, 1);
   }

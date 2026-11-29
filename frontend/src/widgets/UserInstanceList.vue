@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import { t } from "@/lang/i18n";
 import { computed, h, onMounted, ref } from "vue";
 import type { LayoutCard } from "@/types";
@@ -19,7 +19,7 @@ defineProps<{
 const router = useRouter();
 const appState = useAppStateStore();
 
-const { execute, state } = userInfoApi();
+const { execute, state, isLoading } = userInfoApi();
 const redeemCode = ref("");
 const redeemLoading = ref(false);
 const hasInstances = computed(() => Boolean(state.value?.instances?.length));
@@ -131,8 +131,9 @@ onMounted(() => {
           @search="handleRedeem"
         />
       </div>
+      <a-skeleton v-if="isLoading" active :paragraph="{ rows: 5 }" />
       <a-table
-        v-if="hasInstances"
+        v-else-if="hasInstances"
         :data-source="state?.instances"
         :columns="columns"
         :pagination="false"

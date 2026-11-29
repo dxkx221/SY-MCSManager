@@ -11,9 +11,9 @@ import { reportErrorMsg } from "@/tools/validator";
 import { TERMINAL_CODE } from "@/types/const";
 import { INSTANCE_TYPE_TRANSLATION } from "@/hooks/useInstance";
 import { Dayjs } from "dayjs";
-import _ from "lodash";
 import { dayjsToTimestamp, timestampToDayjs } from "../../../tools/time";
 import { useDockerEnvEditDialog } from "@/components/fc";
+import cloneDeep from "lodash/cloneDeep";
 
 interface FormDetail extends InstanceDetail {
   dayjsEndTime?: Dayjs;
@@ -89,7 +89,7 @@ const submit = async () => {
 };
 
 const encodeFormData = () => {
-  const postData = _.cloneDeep(unref(options));
+  const postData = cloneDeep(unref(options));
   if (postData) {
     postData.config.endTime = dayjsToTimestamp(postData.dayjsEndTime);
     return postData;

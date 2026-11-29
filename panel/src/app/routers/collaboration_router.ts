@@ -88,7 +88,19 @@ router.post("/invites", permission({ level: ROLE.USER }), async (ctx) => {
     permissions: body.permissions,
     expiresAt: Math.max(0, Number(body.expiresAt) || 0)
   });
-  await collaborationService.addNotification(target.uuid, "instance.invite", "实例协作邀请", `${user.userName} 邀请你协作实例 ${instanceUuid}`);
+  // 无论新建还是「重新发送」已有待处理邀请，都要再写一条通知：
+  // 旧逻辑把 createInvite 抛错排在通知之前，导致重复邀请时通知完全不写，
+  // 被邀请人自然看不到任何信息。
+  const owned = user.instances?.find(
+    (item) => item.daemonId === daemonId && item.instanceUuid === instanceUuid
+  );
+  const instanceLabel = owned?.instanceInfo?.nickname || instanceUuid;
+  await collaborationService.addNotification(
+    target.uuid,
+    "instance.invite",
+    "实例协作邀请",
+    `${user.userName} 邀请你协作实例 ${instanceLabel}`
+  );
   ctx.body = inviteView(invite);
 });
 
@@ -98,6 +110,24 @@ router.get("/invites", permission({ level: ROLE.USER }), async (ctx) => {
     .filter((item) => item.ownerUuid === user.uuid || item.targetUuid === user.uuid)
     .sort((a, b) => b.createdAt - a.createdAt)
     .map(inviteView);
+});
+
+/**
+ * 撤销（删除）一条自己发出的待处理邀请。
+ *
+ * 前端原先只有 accept/reject，没有撤回入口；配合 expiresAt: 0 的永不过期
+ * 邀请，发起者一旦遇到对方不处理就永久卡住。这个接口让发起者可以自行清理
+ * 后重发。只允许撤销自己发出且仍处于 pending 的邀请。
+ */
+router.delete("/invites/:id", permission({ level: ROLE.USER }), async (ctx) => {
+  const user = currentUser(ctx);
+  const invite = collaborationService.invites.get(String(ctx.params.id));
+  if (!invite || invite.ownerUuid !== user.uuid) throw new Error("Invite not found");
+  if (invite.status !== "pending") throw new Error("Invite is no longer pending");
+  invite.status = "cancelled";
+  invite.handledAt = Date.now();
+  await Storage.getStorage().store("CollaborationInvite", invite.id, invite);
+  ctx.body = true;
 });
 
 router.post("/invites/:id/handle", permission({ level: ROLE.USER }), async (ctx) => {
@@ -126,6 +156,17 @@ router.post("/invites/:id/handle", permission({ level: ROLE.USER }), async (ctx)
 router.put("/members/:id", permission({ level: ROLE.USER }), async (ctx) => {
   const member = collaborationService.members.get(String(ctx.params.id));
   if (!member || !canManageInstance(ctx, member.daemonId, member.instanceUuid)) ctx.throw(403, "Instance member permission is required");
+
+  // 防自我提权：只有实例归属者或管理员才能修改「成员自己」那条记录。
+  // 否则一个只被授予 instance.members 的成员，可以把自己的 permissions
+  // 直接改成全部权限，等同于把自己升成实例拥有者。
+  if (member!.memberUuid === currentUser(ctx).uuid) {
+    const user = currentUser(ctx);
+    const isOwnerOrAdmin =
+      user.permission >= ROLE.ADMIN || ownsInstance(user.uuid, member!.daemonId, member!.instanceUuid);
+    if (!isOwnerOrAdmin) ctx.throw(403, "You cannot modify your own membership");
+  }
+
   ctx.body = memberView(await collaborationService.updateMember(member!.id, ctx.request.body || {}));
 });
 

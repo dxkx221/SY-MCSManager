@@ -1,8 +1,9 @@
-import _ from "lodash";
 import { computed, ref } from "vue";
 import { updateInstanceConfig } from "@/services/apis/instance";
 import { arrayUnique } from "@/tools/array";
 import { createGlobalState } from "@vueuse/core";
+import cloneDeep from "lodash/cloneDeep";
+import includes from "lodash/includes";
 
 export function useInstanceTags(
   instanceId: string,
@@ -10,10 +11,10 @@ export function useInstanceTags(
   tags: string[],
   tagsTips?: string[]
 ) {
-  const instanceTags = ref<string[]>(_.cloneDeep(tags));
+  const instanceTags = ref<string[]>(cloneDeep(tags));
   const instanceTagsTips = computed(() => {
     if (tagsTips) {
-      const tmp = tagsTips.filter((tag) => !_.includes(instanceTags.value, tag));
+      const tmp = tagsTips.filter((tag) => !includes(instanceTags.value, tag));
       return arrayUnique(tmp)
         .slice(0, 30)
         .sort((a, b) => (a > b ? 1 : -1));
@@ -32,7 +33,7 @@ export function useInstanceTags(
 
   const addTag = (tag: string) => {
     tag = tag.trim();
-    if (!_.includes(instanceTags.value, tag)) {
+    if (!includes(instanceTags.value, tag)) {
       instanceTags.value.push(tag);
     }
     instanceTags.value = instanceTags.value.sort((a, b) => (a > b ? 1 : -1));
@@ -91,7 +92,7 @@ export function useInstanceTagSearch() {
   };
 
   const isTagSelected = (tag: string) => {
-    return _.includes(tags.value, tag);
+    return includes(tags.value, tag);
   };
 
   const clearTags = () => {

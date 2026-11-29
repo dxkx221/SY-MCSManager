@@ -16,10 +16,12 @@ import {
   FrownOutlined,
   SearchOutlined
 } from "@ant-design/icons-vue";
-import _, { throttle } from "lodash";
 import { computed, onMounted, ref } from "vue";
 import AppConfigProvider from "../AppConfigProvider.vue";
 import BetweenMenus from "../BetweenMenus.vue";
+import SearchFilterBar from "../SearchFilterBar.vue";
+import cloneDeep from "lodash/cloneDeep";
+import throttle from "lodash/throttle";
 
 interface Props extends MountComponent {
   title: string;
@@ -107,7 +109,7 @@ const initInstancesData = async () => {
 };
 
 const selectedItems = ref<UserInstance[]>(
-  props.data instanceof Array ? _.cloneDeep(props.data) : []
+  props.data instanceof Array ? cloneDeep(props.data) : []
 );
 
 const selectItem = (item: UserInstance) => {
@@ -128,6 +130,14 @@ const submit = async () => {
   if (props.emitResult) props.emitResult(selectedItems.value);
   await cancel();
 };
+
+const statusFilterOptions = computed(() => [
+  { label: t("TXT_CODE_FILTER_ANY_STATUS"), value: "" },
+  ...Object.keys(INSTANCE_STATUS).map((key) => ({
+    label: String(INSTANCE_STATUS[Number(key) as keyof typeof INSTANCE_STATUS]),
+    value: key
+  }))
+]);
 
 const handleQueryInstance = throttle(async () => {
   await initInstancesData();
@@ -203,31 +213,14 @@ onMounted(async () => {
             </template>
             <template #right>
               <div class="search-input w-100">
-                <a-input-group compact style="min-width: 175px">
-                  <a-select
-                    v-model:value="operationForm.status"
-                    style="width: 90px"
-                    @change="handleQueryInstance"
-                  >
-                    <a-select-option value="">
-                      {{ t("TXT_CODE_c48f6f64") }}
-                    </a-select-option>
-                    <a-select-option v-for="(p, i) in INSTANCE_STATUS" :key="i" :value="i">
-                      {{ p }}
-                    </a-select-option>
-                  </a-select>
-                  <a-input
-                    v-model:value.trim="operationForm.instanceName"
-                    :placeholder="t('TXT_CODE_ce132192')"
-                    style="width: calc(100% - 90px)"
-                    @press-enter="handleQueryInstance"
-                    @change="handleQueryInstance"
-                  >
-                    <template #suffix>
-                      <search-outlined />
-                    </template>
-                  </a-input>
-                </a-input-group>
+                <SearchFilterBar
+                  v-model="operationForm.instanceName"
+                  v-model:filter="operationForm.status"
+                  :filter-options="statusFilterOptions"
+                  :filter-label="t('TXT_CODE_759fb403')"
+                  :placeholder="t('TXT_CODE_ce132192')"
+                  @search="handleQueryInstance"
+                />
               </div>
             </template>
           </BetweenMenus>

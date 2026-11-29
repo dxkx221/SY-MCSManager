@@ -202,7 +202,31 @@ class CollaborationService {
     const pendingInvite = Array.from(this.invites.values()).find(
       (item) => item.targetUuid === input.targetUuid && item.daemonId === input.daemonId && item.instanceUuid === input.instanceUuid && item.status === "pending" && (!item.expiresAt || item.expiresAt > Date.now())
     );
-    if (pendingInvite) throw new Error("A pending invitation already exists");
+    // 已有待处理邀请时不要再抛 500 把发起者卡死。
+    //
+    // 为什么必须改：expiresAt 默认为 0（永不过期），normalizeExpiredAccess()
+    // 只清理 expiresAt <= now 的记录，0 永远清不掉；而前端没有「撤销/取消」
+    // 已发出邀请的入口，只有被邀请人能 accept/reject。于是只要对方没及时
+    // 处理，这个「用户 + 节点 + 实例」组合就永久无法再次邀请，发起者每次点
+    // 发送都收到 500，通知也不会重发（被邀请人以为没收到）。
+    //
+    // 改为「重新发送」：刷新原邀请的角色、权限、有效期、时间与 token，沿用
+    // 同一个 id/target，路由随后会再写一条通知，保证对方一定能收到。
+    if (pendingInvite) {
+      const permissions = this.normalizePermissions(input.permissions, INSTANCE_PERMISSION_CATALOG);
+      pendingInvite.ownerUuid = input.ownerUuid || pendingInvite.ownerUuid;
+      pendingInvite.role = role;
+      pendingInvite.permissions = permissions.length
+        ? permissions
+        : [...(INSTANCE_ROLE_PERMISSIONS[role] || INSTANCE_ROLE_PERMISSIONS.viewer)];
+      pendingInvite.expiresAt = Math.max(0, Number(input.expiresAt) || 0);
+      pendingInvite.createdAt = Date.now();
+      pendingInvite.handledAt = 0;
+      pendingInvite.token = this.id();
+      pendingInvite.status = "pending";
+      await Storage.getStorage().store("CollaborationInvite", pendingInvite.id, pendingInvite);
+      return pendingInvite;
+    }
     const invite = Object.assign(new CollaborationInvite(), input, {
       id: this.id(),
       token: this.id(),

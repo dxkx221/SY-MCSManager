@@ -3803,5 +3803,13 @@
   "PLAN_SUPPLY_API_ROTATE_CONFIRM_CONTENT": "The current token will stop working immediately. Update the supplier with the new token.",
   "PLAN_SUPPLY_API_DISABLE_CONFIRM_TITLE": "Disable this supply API?",
   "PLAN_SUPPLY_API_DISABLE_CONFIRM_CONTENT": "Requests for this plan will return 401 until a new token is generated.",
-  "PLAN_SUPPLY_API_COUNT_HINT": "Use count=N; requests are capped at 500 codes."
+  "PLAN_SUPPLY_API_COUNT_HINT": "Use count=N; requests are capped at 500 codes.",
+  "TXT_CODE_MOD_LOCAL_EMPTY": "No mods installed yet",
+  "TXT_CODE_LAYOUT_EMPTY_PAGE": "No cards configured for this page yet",
+  "TXT_CODE_LAYOUT_EMPTY_ACTION": "Enter edit mode",
+  "TXT_CODE_FILTER_ANY_STATUS": "Any status",
+  "TXT_CODE_FILTER_ANY_PERMISSION": "Any permission",
+  "TXT_CODE_INSTANCE_LIST_STALE": "Refresh failed, retrying (showing last data)",
+  "TXT_CODE_USER_IMPORT_ACCOUNTS": "Import account data",
+  "TXT_CODE_USER_EXPORT_ACCOUNTS": "Export account data"
 }

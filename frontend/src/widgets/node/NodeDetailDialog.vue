@@ -5,8 +5,8 @@ import { useRemoteNode } from "@/hooks/useRemoteNode";
 import { t } from "@/lang/i18n";
 import { getValidatorErrorMsg, isLocalNetworkIP, reportErrorMsg } from "@/tools/validator";
 import { message, type FormInstance } from "ant-design-vue";
-import _ from "lodash";
 import { computed, reactive, ref } from "vue";
+import cloneDeep from "lodash/cloneDeep";
 
 const { addNode, deleteNode, updateNode } = useRemoteNode();
 
@@ -106,7 +106,7 @@ const openDialog = (data?: ComputedNodeInfo, uuid?: string) => {
     };
   } else {
     editMode.value = false;
-    dialog.data = _.cloneDeep(DEFAULT_CONFIG);
+    dialog.data = cloneDeep(DEFAULT_CONFIG);
   }
   dialog.status = true;
 };
@@ -116,7 +116,7 @@ const dialog = reactive({
   loading: false,
   title: computed(() => (editMode.value ? t("TXT_CODE_39c5229e") : t("TXT_CODE_15a381d5"))),
   uuid: "",
-  data: _.cloneDeep(DEFAULT_CONFIG),
+  data: cloneDeep(DEFAULT_CONFIG),
 
   check: async () => {
     await formRef.value?.validate();
@@ -128,7 +128,7 @@ const dialog = reactive({
     dialog.status = false;
   },
   clear: () => {
-    dialog.data = _.cloneDeep(DEFAULT_CONFIG);
+    dialog.data = cloneDeep(DEFAULT_CONFIG);
   },
   delete: async () => {
     try {

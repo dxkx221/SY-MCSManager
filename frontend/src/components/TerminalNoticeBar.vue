@@ -75,17 +75,22 @@ const content = computed(() => String(props.text || "").trim());
 
 @media (max-width: 720px) {
   .terminal-notice-bar {
-    gap: 10px;
-    padding: 9px 12px;
-    min-height: 42px;
+    // 手机上这条公告是和终端抢高度的，压到最低可读尺寸即可，
+    // 不要再用桌面的 46px 最小高度。
+    gap: 8px;
+    padding: 6px 10px;
+    min-height: 34px;
+    border-radius: 10px;
   }
 
   .terminal-notice-bar__badge {
-    padding-inline: 8px;
+    padding: 2px 8px;
+    font-size: 11px;
   }
 
   .terminal-notice-bar__text {
     font-size: 12px;
+    line-height: 1.4;
   }
 }
 </style>

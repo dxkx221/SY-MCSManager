@@ -4,9 +4,9 @@ import { t } from "@/lang/i18n";
 import { message, Modal, type FormInstance } from "ant-design-vue";
 import { DownOutlined, UserOutlined, SearchOutlined } from "@ant-design/icons-vue";
 import type { Rule } from "ant-design-vue/es/form";
-import { throttle } from "lodash";
 import CardPanel from "@/components/CardPanel.vue";
 import BetweenMenus from "@/components/BetweenMenus.vue";
+import SearchFilterBar from "@/components/SearchFilterBar.vue";
 import { useScreen } from "../hooks/useScreen";
 import { arrayFilter } from "../tools/array";
 import { useAppRouters } from "@/hooks/useAppRouters";
@@ -24,12 +24,13 @@ import {
 } from "@/services/apis";
 import type { LayoutCard } from "@/types/index";
 import type { BaseUserInfo, EditUserInfo } from "@/types/user";
-import _ from "lodash";
 import type { AntColumnsType, AntTableCell } from "../types/ant";
 import type { Key } from "ant-design-vue/es/_util/type";
 import { PASSWORD_REGEX } from "../tools/validator";
 import { PERMISSION_MAP } from "@/config/const";
 import { reportErrorMsg } from "@/tools/validator";
+import cloneDeep from "lodash/cloneDeep";
+import throttle from "lodash/throttle";
 
 defineProps<{
   card: LayoutCard;
@@ -68,14 +69,19 @@ const columns = computed(() => {
       title: t("TXT_CODE_eb9fcdad"),
       dataIndex: "userName",
       key: "userName",
-      minWidth: 200
+      // 窄屏用省略号而不是硬性 200px；否则三列各要 200px，手机上会被压成一字一行
+      ellipsis: true,
+      minWidth: isPhone.value ? 96 : 200
     },
     {
       align: "center",
       title: t("TXT_CODE_511aea70"),
       dataIndex: "permission",
       key: "permission",
-      minWidth: 200,
+      // 省略号模式会强制 nowrap：否则窄列里"普通用户"会变成一字一行
+      ellipsis: true,
+      width: isPhone.value ? 92 : undefined,
+      minWidth: isPhone.value ? 0 : 200,
       customRender: (e: { text: "1" | "10" | "-1" }) => {
         return PERMISSION_MAP[e.text] || e.text;
       }
@@ -108,7 +114,8 @@ const columns = computed(() => {
       align: "center",
       title: t("TXT_CODE_fe731dfc"),
       key: "action",
-      minWidth: 200
+      width: isPhone.value ? 88 : undefined,
+      minWidth: isPhone.value ? 0 : 200
     }
   ]);
 });
@@ -118,6 +125,15 @@ const data = ref<dataType>();
 const dataSource = computed(() => data?.value?.data);
 const selectedUsers = ref<string[]>([]);
 const currentRole = ref("");
+
+/** 权限筛选选项："全部"用带语义的文案，避免和实例页的下拉一样只有"所有"看不出区别 */
+const roleFilterOptions = computed(() => [
+  { label: t("TXT_CODE_FILTER_ANY_PERMISSION"), value: "" },
+  ...Object.keys(PERMISSION_MAP).map((key) => ({
+    label: String((PERMISSION_MAP as Record<string, string>)[key]),
+    value: key
+  }))
+]);
 const importDialogOpen = ref(false);
 const importBusy = ref(false);
 const importArchive = ref<any>();
@@ -328,7 +344,7 @@ const userDialog = ref({
         message.success(t("TXT_CODE_27efac3b"));
       }
       userDialog.value.status = false;
-      formData.value = _.cloneDeep(formDataOrigin);
+      formData.value = cloneDeep(formDataOrigin);
     } catch (error: any) {
       return reportErrorMsg(error.message);
     } finally {
@@ -355,7 +371,7 @@ const formDataOrigin: EditUserInfo = {
 };
 
 const formRef = ref<FormInstance>();
-const formData = ref<EditUserInfo>(_.cloneDeep(formDataOrigin));
+const formData = ref<EditUserInfo>(cloneDeep(formDataOrigin));
 const baseRules: Record<string, Rule[]> = {
   userName: [
     { required: true, message: t("TXT_CODE_2695488c") },
@@ -396,7 +412,7 @@ const editUserRules: Record<string, Rule[]> = {
 // Add user
 const handleAddUser = async () => {
   userDialog.value.title = t("TXT_CODE_e83ffa03");
-  formData.value = _.cloneDeep(formDataOrigin);
+  formData.value = cloneDeep(formDataOrigin);
   isAddMode.value = true;
   userDialog.value.show();
 };
@@ -404,7 +420,7 @@ const handleAddUser = async () => {
 // Edit user
 const handleEditUser = (user: BaseUserInfo) => {
   userDialog.value.title = t("TXT_CODE_79f9a172");
-  formData.value = _.cloneDeep(user);
+  formData.value = cloneDeep(user);
   isAddMode.value = false;
   userDialog.value.show();
 };
@@ -535,55 +551,50 @@ onMounted(async () => {
             </a-typography-title>
           </template>
           <template #right>
-            <a-button type="default" :loading="getUserInfoLoading" @click="reload">
-              {{ t("TXT_CODE_b76d94e0") }}
-            </a-button>
-            <a-dropdown>
-              <template #overlay>
-                <a-menu>
-                  <a-menu-item key="export" @click="handleExportAccounts">
-                    导出账号数据
-                  </a-menu-item>
-                  <a-menu-item key="import" @click="importFileInput?.click()">
-                    导入账号数据
-                  </a-menu-item>
-                  <a-menu-item key="1" @click="handleAddUser">
-                    {{ t("TXT_CODE_e83ffa03") }}
-                  </a-menu-item>
-                  <a-menu-item key="2" @click="handleBatchDelete()">
-                    {{ t("TXT_CODE_ecbd7449") }}
-                  </a-menu-item>
-                </a-menu>
-              </template>
-              <a-button type="primary">
-                {{ t("TXT_CODE_f7084f84") }}
-                <DownOutlined />
+            <div class="user-list-actions">
+              <a-button type="primary" @click="handleAddUser">
+                {{ t("TXT_CODE_e83ffa03") }}
               </a-button>
-            </a-dropdown>
+              <a-dropdown :trigger="['click']">
+                <a-button :loading="getUserInfoLoading">
+                  {{ t("NAV_MORE_ACTIONS") }}
+                  <DownOutlined />
+                </a-button>
+                <template #overlay>
+                  <a-menu>
+                    <a-menu-item key="refresh" @click="reload">
+                      {{ t("TXT_CODE_b76d94e0") }}
+                    </a-menu-item>
+                    <a-menu-item key="import" @click="importFileInput?.click()">
+                      {{ t("TXT_CODE_USER_IMPORT_ACCOUNTS") }}
+                    </a-menu-item>
+                    <a-menu-item key="export" @click="handleExportAccounts">
+                      {{ t("TXT_CODE_USER_EXPORT_ACCOUNTS") }}
+                    </a-menu-item>
+                    <a-menu-divider />
+                    <a-menu-item
+                      key="delete"
+                      danger
+                      :disabled="selectedUsers.length === 0"
+                      @click="handleBatchDelete()"
+                    >
+                      {{ t("TXT_CODE_ecbd7449") }}
+                    </a-menu-item>
+                  </a-menu>
+                </template>
+              </a-dropdown>
+            </div>
           </template>
           <template #center>
             <div class="search-input">
-              <a-input-group compact>
-                <a-select v-model:value="currentRole" style="width: 100px" @change="search()">
-                  <a-select-option value="">
-                    {{ t("TXT_CODE_c48f6f64") }}
-                  </a-select-option>
-                  <a-select-option v-for="(p, i) in PERMISSION_MAP" :key="i" :value="i">
-                    {{ p }}
-                  </a-select-option>
-                </a-select>
-                <a-input
-                  v-model:value.trim.lazy="operationForm.name"
-                  :placeholder="t('TXT_CODE_2471b9c')"
-                  allow-clear
-                  style="width: calc(100% - 100px)"
-                  @change="search()"
-                >
-                  <template #suffix>
-                    <search-outlined />
-                  </template>
-                </a-input>
-              </a-input-group>
+              <SearchFilterBar
+                v-model="operationForm.name"
+                v-model:filter="currentRole"
+                :filter-options="roleFilterOptions"
+                :filter-label="t('TXT_CODE_511aea70')"
+                :placeholder="t('TXT_CODE_2471b9c')"
+                @search="search()"
+              />
             </div>
           </template>
         </BetweenMenus>
@@ -608,7 +619,9 @@ onMounted(async () => {
                   pageSize: operationForm.pageSize,
                   hideOnSinglePage: false,
                   total: total,
-                  showSizeChanger: true
+                  simple: isPhone,
+                  size: isPhone ? 'small' : 'default',
+                  showSizeChanger: !isPhone
                 }"
                 @change="
                   handleTableChange({
@@ -627,7 +640,7 @@ onMounted(async () => {
                     </a-tag>
                   </template>
                   <template v-if="column.key === 'action'">
-                    <a-dropdown>
+                    <a-dropdown :trigger="['click']">
                       <template #overlay>
                         <a-menu>
                           <a-menu-item key="1" @click="handleEditUser(record)">
@@ -648,7 +661,7 @@ onMounted(async () => {
                           </a-menu-item>
                         </a-menu>
                       </template>
-                      <a-button size="large">
+                      <a-button size="large" class="user-row-actions">
                         {{ t("TXT_CODE_fe731dfc") }}
                         <DownOutlined />
                       </a-button>
@@ -666,16 +679,20 @@ onMounted(async () => {
 
 <style lang="scss" scoped>
 .search-input {
-  transition: all 0.4s;
-  text-align: center;
-  width: 80%;
+  width: 100%;
+}
 
-  &:hover {
-    width: 100%;
-  }
+.user-list-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
 
-  @media (max-width: 992px) {
-    width: 100% !important;
+@media (max-width: 767px) {
+  .user-list-actions :deep(.ant-btn),
+  .user-row-actions {
+    min-height: 44px;
   }
 }
 

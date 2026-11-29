@@ -4,9 +4,9 @@ import type { MountComponent } from "@/types";
 import type { AntColumnsType, AntTableCell } from "@/types/ant";
 import { MinusCircleOutlined, PlusCircleOutlined } from "@ant-design/icons-vue";
 import { type FormInstance } from "ant-design-vue";
-import _ from "lodash";
 import { computed, h, onMounted, ref } from "vue";
 import { emptyValueValidator, reportValidatorError } from "../../tools/validator";
+import cloneDeep from "lodash/cloneDeep";
 
 type Protocol = "tcp" | "udp";
 interface DockerPortMapping {
@@ -86,7 +86,7 @@ const cleanupPort = (portValue: string, currentIndex: number) => {
 type OperationType = "add" | "del";
 const operation = (type: OperationType, index = 0) => {
   if (type === "add") {
-    dataSource.value.push(_.cloneDeep(emptyPortMapping));
+    dataSource.value.push(cloneDeep(emptyPortMapping));
   } else {
     // Remove port from usedPorts
     const removedRecord = dataSource.value[index];

@@ -2,7 +2,6 @@ import { useRemoteNode } from "@/hooks/useRemoteNode";
 import { setSettingInfo, settingInfo } from "@/services/apis";
 import { requestBuyInstance } from "@/services/apis/redeem";
 import { setUserApiKey } from "@/services/apis/user";
-import { useAppConfigStore } from "@/stores/useAppConfigStore";
 import { useAppStateStore } from "@/stores/useAppStateStore";
 import { openIframeModal } from "../IframeModal/useIframeModal";
 import { openMarketDialog } from "../fc";
@@ -57,13 +56,12 @@ export async function getUserInfo() {
 export const iframeRouters: Record<string, IframeRouterHandler<any>> = {
   MainAppInfo: async () => {
     const { state: panelStatus } = useAppStateStore();
-    const { isDarkTheme } = useAppConfigStore();
     try {
       await autoOpenUserApiKey();
       const userInfo = await getUserInfo();
       const setting = await settingInfo().execute();
       return {
-        isDarkMode: isDarkTheme.value,
+        isDarkMode: false,
         panelId: setting.value?.panelId || "",
         code: setting.value?.registerCode || "",
         userInfo: JSON.parse(JSON.stringify(userInfo))
@@ -71,7 +69,7 @@ export const iframeRouters: Record<string, IframeRouterHandler<any>> = {
     } catch (err: any) {
       console.warn(`MainAppInfo error, we will use default config:`, err?.message);
       return {
-        isDarkMode: isDarkTheme.value,
+        isDarkMode: false,
         panelId: panelStatus.settings.panelId,
         code: "",
         userInfo: null

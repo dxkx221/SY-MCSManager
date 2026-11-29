@@ -13,6 +13,53 @@ html {
     "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
 }
 
+/*
+ * ===== iOS 专项适配 =====
+ * -webkit-touch-callout 是 iOS WebKit 独有的属性，桌面 Safari / Chrome / Android
+ * 都不支持它，所以用 @supports 包住即可精确命中 iOS，不影响其它平台。
+ */
+@supports (-webkit-touch-callout: none) {
+  /* iOS 点击元素会闪一块灰色高亮，在毛玻璃卡片上尤其突兀，交给自身的 :active 表现 */
+  body,
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /*
+   * 横屏时刘海会切进左右两侧（视口 44px 左右），顶部和安全区的上下规则管不到
+   * 这里，必须单独给外壳补左右内边距，否则左侧菜单按钮会被刘海压住。
+   * 竖屏时左右 inset 为 0，不产生任何变化。
+   */
+  .global-app-container {
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+  }
+}
+
+/*
+ * 触屏设备上把表单控件字号提到 16px。
+ *
+ * iOS Safari 有个硬性阈值：聚焦 font-size < 16px 的输入框时会自动把整个页面
+ * 放大一截"改善可读性"，表现为点一下输入框画面突然变大、弹窗错位，退出输入
+ * 后也常常不还原。16px 是规避该行为的唯一阈值，无法靠其它方式关闭。
+ *
+ * 用触屏媒体查询而不是 iOS 专属的 @supports：Android 上不会自动放大，这里
+ * 只是让手机端输入文字大一号，观感更正常；桌面端（hover:hover）完全不受影响。
+ */
+@media (hover: none) and (pointer: coarse) {
+  input,
+  textarea,
+  select,
+  .ant-input,
+  .ant-input-number-input,
+  .ant-select-selector,
+  .ant-picker-input > input {
+    /* antd 的基础样式在 global.scss 之后注入，同特异性会把它覆盖掉，
+       所以这里必须 !important 才能保证 16px 阈值真正生效。 */
+    font-size: 16px !important;
+  }
+}
+
 .global-text-color {
   color: var(--text-color) !important;
 }
@@ -69,8 +116,14 @@ html {
 
 .global-app-container {
   max-width: var(--app-max-width);
+  /* 100vh 给不认识 svh/dvh 的老 iOS（<15.4）兜底，后两条被新浏览器覆盖 */
+  height: 100vh;
   height: 100svh;
   height: 100dvh;
+  /* iOS 键盘弹出时由 tools/iosViewport.ts 写入 visualViewport 高度：
+     dvh 不随键盘变化，不收缩的话页面底部（含输入框）会被键盘整块盖住。
+     键盘未弹出时 --mcs-vh 不存在，等价于 100dvh，行为与原来一致。 */
+  height: var(--mcs-vh, 100dvh);
   margin: auto;
 
   &:has(.app-layout-sidebar-only) {
@@ -138,7 +191,8 @@ html {
   }
 
   .main-content.has-mobile-bottom-nav {
-    padding-bottom: calc(72px + env(safe-area-inset-bottom));
+    /* 底部常驻标签栏（约 58px）+ 悬浮球高度，避免最后一行内容被压住 */
+    padding-bottom: calc(84px + env(safe-area-inset-bottom));
     box-sizing: border-box;
   }
 
@@ -254,10 +308,6 @@ html {
       background-color: var(--color-gray-2);
     }
   }
-}
-
-.app-dark-theme .global-markdown-html img {
-  filter: brightness(0.72) saturate(0.9);
 }
 
 // Override the AntDesign original style

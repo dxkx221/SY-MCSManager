@@ -1,0 +1,35 @@
+/*
+ * 卡片圆角归一（最后加载，覆盖前面的零散定义）
+ *
+ * 背景：卡片圆角在 commercial / semantic-theme / light-theme-refresh 里被反复覆盖过
+ * （16px → 13px → 0 都有），再加上部分内部子块自带白底却没收圆角，
+ * 视觉上就出现了"白色方框、直角边"的感觉。
+ * 这里用一条统一规则收口：所有卡片类表面 16px、内部表格/空态 12px，
+ * 并让子元素继承圆角，避免白底块把圆角盖成直角。
+ */
+:is(
+  .card-panel,
+  .CardWrapper,
+  .ant-card,
+  .content-box,
+  .layout-card-container,
+  .instance-skeleton-card,
+  .global-card-container-shadow
+) {
+  border-radius: 16px !important;
+}
+
+/* 卡片内容区跟容器保持同样的圆角，避免内部白底在四角露出直角 */
+:is(.card-panel, .CardWrapper, .ant-card) > :is(.card-panel-content, .ant-card-body, .ant-card-head) {
+  border-radius: 16px !important;
+}
+
+/* 卡片里的表格容器：给一点圆角，别让表格四角顶到卡片边上 */
+:is(.card-panel, .CardWrapper, .ant-card) :is(.ant-table-container, .ant-table-bordered, .ant-table-wrapper > .ant-table) {
+  border-radius: 12px !important;
+}
+
+/* 空态/骨架在卡片内也不要直角 */
+:is(.card-panel, .CardWrapper, .ant-card) :is(.ant-empty, .instance-skeleton-card, .sk-bar) {
+  border-radius: 12px !important;
+}

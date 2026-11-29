@@ -15,7 +15,7 @@
   /* ── 背景：动漫夕阳街景 ── */
   .main-content {
     position: relative;
-    background-image: url("./anime-bg-light.jpg");
+    background-image: url("./anime-bg-light.webp");
     background-size: cover;
     background-position: center;
     background-attachment: fixed;
@@ -106,85 +106,6 @@
 
 
 /* ════════════════════════════════════════════════
-   🌙 深色 — 霓虹紫 + 樱花夜景
-   ════════════════════════════════════════════════ */
-.app-dark-theme {
-  --glass-card-bg: rgba(14, 12, 30, 0.16);
-  --glass-card-border: rgba(167, 139, 250, 0.14);
-  --glass-card-shadow: 0 8px 28px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.05);
-
-  /* ── 背景：动漫樱花夜景 ── */
-  .main-content {
-    position: relative;
-    background-image: url("./anime-bg-dark.jpg");
-    background-size: cover;
-    background-position: center;
-    background-attachment: fixed;
-    background-repeat: no-repeat;
-  }
-  .main-content::before {
-    content: "";
-    position: absolute; inset: 0;
-    background: radial-gradient(ellipse at 14% 0%, rgba(120, 90, 220, 0.18), transparent 38%),
-                radial-gradient(ellipse at 88% 6%, rgba(100, 70, 200, 0.12), transparent 34%),
-                linear-gradient(180deg, rgba(10,8,22,0.04) 0%, rgba(8,6,20,0.06) 100%);
-    pointer-events: none;
-    z-index: 0;
-  }
-  .main-content > * { position: relative; z-index: 1; }
-
-  /* ── 卡片：极低透明深色毛玻璃 ── */
-  .global-card-container-shadow,
-  .card-panel, .content-box, .ant-card, .CardWrapper {
-    background: var(--glass-card-bg) !important;
-    backdrop-filter: saturate(150%) blur(18px);
-    -webkit-backdrop-filter: saturate(150%) blur(18px);
-    border: 1px solid var(--glass-card-border) !important;
-    border-radius: 16px !important;
-    box-shadow: var(--glass-card-shadow) !important;
-  }
-  .card-panel-title { color: rgba(247, 245, 255, 0.92) !important; }
-
-  /* ── 顶栏：极透明深紫毛玻璃，选中金色 ── */
-  .app-header-wrapper {
-    background: rgba(12, 11, 30, 0.22) !important;
-    backdrop-filter: saturate(150%) blur(18px);
-    -webkit-backdrop-filter: saturate(150%) blur(18px);
-    border-bottom: 1px solid rgba(167, 139, 250, 0.10) !important;
-    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22) !important;
-    color: rgba(255, 255, 255, 0.84) !important;
-  }
-  .app-header-wrapper .nav-button { color: rgba(235, 232, 255, 0.72) !important; }
-  .app-header-wrapper .nav-button:hover { color: #A996D6 !important; background: rgba(169, 150, 214, 0.10) !important; }
-  .app-header-wrapper .nav-button-active {
-    color: #A996D6 !important;
-    background: rgba(169, 150, 214, 0.14) !important;
-    border-radius: 8px;
-    font-weight: 600;
-  }
-
-  /* ── 侧栏：深紫毛玻璃，选中金色 ── */
-  .left-sidebar {
-    background: rgba(10, 9, 26, 0.30) !important;
-    backdrop-filter: saturate(150%) blur(22px);
-    -webkit-backdrop-filter: saturate(150%) blur(22px);
-    border-right: 1px solid rgba(167, 139, 250, 0.10) !important;
-    box-shadow: 8px 0 28px rgba(0, 0, 0, 0.22);
-  }
-  .left-sidebar .sidebar-item { color: rgba(235, 232, 255, 0.66) !important; }
-  .left-sidebar .sidebar-item:hover { color: #A996D6 !important; background: rgba(169, 150, 214, 0.10) !important; }
-  .left-sidebar .sidebar-item-active {
-    color: #A996D6 !important;
-    background: rgba(169, 150, 214, 0.14) !important;
-    font-weight: 600;
-  }
-  .left-sidebar .sidebar-divider { background: rgba(167, 139, 250, 0.08) !important; }
-
-  /* 控件颜色由 semantic-theme.scss 统一管理，避免深色青/紫/蓝并存。 */
-}
-
-
-/* ════════════════════════════════════════════════
    🎨 全局通用
    ════════════════════════════════════════════════ */
 
@@ -198,7 +119,7 @@
 }
 
 /* ── 弹层毛玻璃 ── */
-.app-light-theme, .app-dark-theme {
+.app-light-theme {
   .ant-dropdown-menu, .ant-select-dropdown, .ant-popover-inner,
   .ant-message-notice-content, .ant-notification-notice {
     border-radius: 14px !important;
@@ -225,7 +146,7 @@
 
 /* ── 减弱动画 ── */
 @media (prefers-reduced-motion: reduce) {
-  .app-light-theme *, .app-dark-theme * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  .app-light-theme * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
 
 /* Final semantic correction: no gold; preserve the original anime glass. */
@@ -233,13 +154,6 @@
 .app-light-theme .left-sidebar .sidebar-item-active { color:#EC4899 !important; background:rgba(236,72,153,.14) !important; }
 .app-light-theme .app-header-wrapper .nav-button:hover,
 .app-light-theme .left-sidebar .sidebar-item:hover { color:#67B8C2 !important; background:rgba(103,184,194,.12) !important; }
-.app-dark-theme .app-header-wrapper .nav-button-active,
-.app-dark-theme .left-sidebar .sidebar-item-active { color:#F2A8C4 !important; background:rgba(242,168,196,.14) !important; }
-.app-dark-theme .app-header-wrapper .nav-button:hover,
-.app-dark-theme .left-sidebar .sidebar-item:hover { color:#A996D6 !important; background:rgba(169,150,214,.12) !important; }
-.app-dark-theme .card-panel-title,
-.app-dark-theme .install-option-button .button-label { color:rgba(235,240,241,.90) !important; }
-.app-dark-theme .install-option-button .button-desc { color:rgba(205,216,218,.68) !important; }
 /* FINAL UX TOKENS — screenshot-aligned, no gold */
 .app-light-theme {
   .app-header-wrapper .nav-button-active,
@@ -251,58 +165,28 @@
   .ant-btn-default:active,
   .ant-menu-item:hover { color:#5da8b5 !important; background:rgba(93,168,181,.13) !important; }
 }
-.app-dark-theme {
-  .app-header-wrapper .nav-button-active,
-  .left-sidebar .sidebar-item-active,
-  .ant-menu-item-selected { color:#d98aaa !important; background:rgba(217,138,170,.14) !important; }
-  .app-header-wrapper .nav-button:hover,
-  .left-sidebar .sidebar-item:hover,
-  .ant-btn:not(:disabled):active,
-  .ant-btn-default:active,
-  .ant-menu-item:hover { color:#A996D6 !important; background:rgba(169,150,214,.14) !important; }
-  .card-panel-title,
-  .install-option-button .button-label,
-  .ant-card,
-  .card-panel,
-  .ant-typography { color:rgba(232,240,241,.86) !important; }
-  .install-option-button .button-desc { color:rgba(205,216,218,.68) !important; }
-}
 
 /* all ordinary surfaces remain glass; terminal remains black */
 .app-light-theme .card-panel,
-.app-dark-theme .card-panel,
-.app-light-theme .global-card-container-shadow,
-.app-dark-theme .global-card-container-shadow,
-.app-light-theme .ant-card,
-.app-dark-theme .ant-card { backdrop-filter:saturate(140%) blur(16px) !important; -webkit-backdrop-filter:saturate(140%) blur(16px) !important; }
+ .app-light-theme .global-card-container-shadow,
+ .app-light-theme .ant-card { backdrop-filter:saturate(140%) blur(16px) !important; -webkit-backdrop-filter:saturate(140%) blur(16px) !important; }
 /* ROOT GLASS FIX — background behind sidebar/header/content; no gold; no delayed glass */
 body.app-light-theme {
   background-image:
     linear-gradient(rgba(255,250,252,.04),rgba(255,248,250,.07)),
-    url("./anime-bg-light.jpg") !important;
-  background-size:cover !important;
-  background-position:center !important;
-  background-repeat:no-repeat !important;
-  background-attachment:fixed !important;
-}
-body.app-dark-theme {
-  background-image:
-    linear-gradient(rgba(8,7,20,.05),rgba(8,7,20,.08)),
-    url("./anime-bg-dark.jpg") !important;
+    url("./anime-bg-light.webp") !important;
   background-size:cover !important;
   background-position:center !important;
   background-repeat:no-repeat !important;
   background-attachment:fixed !important;
 }
 body.app-light-theme .global-app-container,
-body.app-dark-theme .global-app-container,
-body.app-light-theme .main-content,
-body.app-dark-theme .main-content {
+
+body.app-light-theme .main-content {
   background:transparent !important;
   background-image:none !important;
 }
-body.app-light-theme .main-content::before,
-body.app-dark-theme .main-content::before { display:none !important; }
+body.app-light-theme .main-content::before { display:none !important; }
 
 /* Sidebar now samples the actual body background. */
 body.app-light-theme .left-sidebar {
@@ -312,17 +196,9 @@ body.app-light-theme .left-sidebar {
   -webkit-backdrop-filter:saturate(145%) blur(20px) !important;
   box-shadow:8px 0 26px rgba(80,45,75,.10),inset -1px 0 rgba(255,255,255,.12) !important;
 }
-body.app-dark-theme .left-sidebar {
-  background:rgba(14,11,30,.18) !important;
-  border-right:1px solid rgba(255,255,255,.15) !important;
-  backdrop-filter:saturate(150%) blur(20px) !important;
-  -webkit-backdrop-filter:saturate(150%) blur(20px) !important;
-  box-shadow:8px 0 28px rgba(0,0,0,.24),inset -1px 0 rgba(255,255,255,.06) !important;
-}
 
 /* Route surfaces render at final glass state immediately. */
-body.app-light-theme :is(.card-panel,.global-card-container-shadow,.ant-card,.content-box,.inner-card-wrapper),
-body.app-dark-theme :is(.card-panel,.global-card-container-shadow,.ant-card,.content-box,.inner-card-wrapper) {
+body.app-light-theme :is(.card-panel, .global-card-container-shadow, .ant-card, .content-box, .inner-card-wrapper) {
   opacity:1 !important;
   transition-property:transform,box-shadow,border-color !important;
   transition-duration:.18s !important;
@@ -338,22 +214,9 @@ body.app-light-theme :is(.nav-button-active,.sidebar-item-active,.ant-menu-item-
   color:#c94f83 !important;
   background:rgba(214,95,145,.15) !important;
 }
-body.app-dark-theme :is(.nav-button,.sidebar-item,.ant-menu-item):hover {
-  color:#A996D6 !important;
-  background:rgba(143,203,208,.10) !important;
-}
-body.app-dark-theme :is(.nav-button-active,.sidebar-item-active,.ant-menu-item-selected) {
-  color:#9ed4d8 !important;
-  background:rgba(169,150,214,.14) !important;
-}
-body.app-dark-theme :is(.card-panel,.ant-card,.ant-table,.ant-typography,.sidebar-item) {
-  --text-color:rgba(232,239,241,.84);
-  color:var(--text-color) !important;
-}
 
 /* Do not let Ant default blue/red/purple leak into neutral navigation interactions. */
-body.app-light-theme :is(.sidebar-item,.nav-button) *,
-body.app-dark-theme :is(.sidebar-item,.nav-button) * { color:inherit !important; }
+body.app-light-theme :is(.sidebar-item, .nav-button) * { color:inherit !important; }
 
 /* Terminal is intentionally not glass; never style xterm's renderer canvases here. */
 .terminal-wrapper {
@@ -367,19 +230,12 @@ body.app-dark-theme :is(.sidebar-item,.nav-button) * { color:inherit !important;
 body.app-light-theme .left-sidebar .sidebar-item { color:#60485c !important; }
 body.app-light-theme .left-sidebar .sidebar-item:hover { color:#60485c !important; background:rgba(255,255,255,.13) !important; }
 body.app-light-theme .left-sidebar .sidebar-item-active { color:#493947 !important; background:rgba(255,255,255,.18) !important; }
-body.app-dark-theme .left-sidebar .sidebar-item { color:rgba(226,233,235,.78) !important; }
-body.app-dark-theme .left-sidebar .sidebar-item:hover { color:rgba(238,243,244,.90) !important; background:rgba(255,255,255,.07) !important; }
-body.app-dark-theme .left-sidebar .sidebar-item-active { color:rgba(245,248,249,.94) !important; background:rgba(255,255,255,.10) !important; }
 body.app-light-theme .app-header-wrapper .nav-button { color:#60485c !important; }
 body.app-light-theme .app-header-wrapper .nav-button:hover { color:#60485c !important; background:rgba(255,255,255,.13) !important; }
 body.app-light-theme .app-header-wrapper .nav-button-active { color:#493947 !important; background:rgba(255,255,255,.18) !important; }
-body.app-dark-theme .app-header-wrapper .nav-button { color:rgba(226,233,235,.78) !important; }
-body.app-dark-theme .app-header-wrapper .nav-button:hover { color:rgba(238,243,244,.90) !important; background:rgba(255,255,255,.07) !important; }
-body.app-dark-theme .app-header-wrapper .nav-button-active { color:rgba(245,248,249,.94) !important; background:rgba(255,255,255,.10) !important; }
 
 /* Common surfaces: no opaque white fallback. */
-body.app-light-theme :is(.ant-card,.ant-card-head,.ant-card-body,.card-panel,.card-panel-content,.content-box,.inner-card-wrapper,.new-card-list,.ant-table,.ant-table-container,.ant-table-content,.ant-table-thead>tr>th,.ant-table-tbody>tr>td,.ant-modal-content,.ant-drawer-content,.ant-drawer-body,.ant-dropdown-menu,.ant-popover-inner,.ant-picker-panel-container),
-body.app-dark-theme :is(.ant-card,.ant-card-head,.ant-card-body,.card-panel,.card-panel-content,.content-box,.inner-card-wrapper,.new-card-list,.ant-table,.ant-table-container,.ant-table-content,.ant-table-thead>tr>th,.ant-table-tbody>tr>td,.ant-modal-content,.ant-drawer-content,.ant-drawer-body,.ant-dropdown-menu,.ant-popover-inner,.ant-picker-panel-container) {
+body.app-light-theme :is(.ant-card, .ant-card-head, .ant-card-body, .card-panel, .card-panel-content, .content-box, .inner-card-wrapper, .new-card-list, .ant-table, .ant-table-container, .ant-table-content, .ant-table-thead>tr>th, .ant-table-tbody>tr>td, .ant-modal-content, .ant-drawer-content, .ant-drawer-body, .ant-dropdown-menu, .ant-popover-inner, .ant-picker-panel-container) {
   background-color:transparent !important;
 }
 body.app-light-theme :is(.ant-card,.card-panel,.content-box,.inner-card-wrapper,.new-card-list,.ant-modal-content,.ant-drawer-content,.ant-dropdown-menu,.ant-popover-inner,.ant-picker-panel-container) {
@@ -388,36 +244,27 @@ body.app-light-theme :is(.ant-card,.card-panel,.content-box,.inner-card-wrapper,
   -webkit-backdrop-filter:saturate(140%) blur(16px) !important;
   border-color:rgba(255,255,255,.24) !important;
 }
-body.app-dark-theme :is(.ant-card,.card-panel,.content-box,.inner-card-wrapper,.new-card-list,.ant-modal-content,.ant-drawer-content,.ant-dropdown-menu,.ant-popover-inner,.ant-picker-panel-container) {
-  background:rgba(12,14,28,.18) !important;
-  backdrop-filter:saturate(145%) blur(16px) !important;
-  -webkit-backdrop-filter:saturate(145%) blur(16px) !important;
-  border-color:rgba(255,255,255,.13) !important;
-}
 
-/* Never animate glass composition or opacity. */
+/* Keep glass composition stable: never animate opacity/scale on backdrop-filter
+   surfaces — the blur has to be re-sampled every frame, which drops frames and
+   flashes on weaker devices. Entry motion is transform-only, see motion.scss. */
 body :is(.card-panel,.ant-card,.content-box,.inner-card-wrapper,.new-card-list) {
   opacity:1 !important;
-  animation:none !important;
   transition:transform .16s ease,box-shadow .16s ease !important;
 }
 /* FINAL NAV COLOR CONTRACT: hover never recolors navigation text. */
 body.app-light-theme .left-sidebar .sidebar-item,
+
 body.app-light-theme .left-sidebar .sidebar-item:hover,
+
 body.app-light-theme .left-sidebar .sidebar-item:focus,
-body.app-light-theme .left-sidebar .sidebar-item-active,
-body.app-dark-theme .left-sidebar .sidebar-item,
-body.app-dark-theme .left-sidebar .sidebar-item:hover,
-body.app-dark-theme .left-sidebar .sidebar-item:focus,
-body.app-dark-theme .left-sidebar .sidebar-item-active {
+
+body.app-light-theme .left-sidebar .sidebar-item-active {
   color: var(--text-color) !important;
 }
 body.app-light-theme .left-sidebar .sidebar-item:hover,
 body.app-light-theme .left-sidebar .sidebar-item:focus { background: rgba(255,255,255,.14) !important; }
 body.app-light-theme .left-sidebar .sidebar-item-active { background: rgba(236,72,153,.12) !important; }
-body.app-dark-theme .left-sidebar .sidebar-item:hover,
-body.app-dark-theme .left-sidebar .sidebar-item:focus { background: rgba(255,255,255,.07) !important; }
-body.app-dark-theme .left-sidebar .sidebar-item-active { background: rgba(169,150,214,.12) !important; }
 body .left-sidebar .sidebar-item *, body .left-sidebar .sidebar-item svg { color: inherit !important; fill: currentColor !important; }
 /* FINAL NAVIGATION PALETTE: no hover recolor, no blue/brown/purple leak. */
 body.app-light-theme .left-sidebar .sidebar-item,
@@ -433,19 +280,7 @@ body.app-light-theme .left-sidebar .sidebar-item:focus,
 body.app-light-theme .left-sidebar .sidebar-item:active { background: rgba(255,255,255,.14) !important; }
 body.app-light-theme .left-sidebar .sidebar-item-active,
 body.app-light-theme .left-sidebar .sidebar-item-active * { color: #60485c !important; background: rgba(236,72,153,.12) !important; }
-body.app-dark-theme .left-sidebar .sidebar-item,
-body.app-dark-theme .left-sidebar .sidebar-item:hover,
-body.app-dark-theme .left-sidebar .sidebar-item:focus,
-body.app-dark-theme .left-sidebar .sidebar-item:active,
-body.app-dark-theme .left-sidebar .sidebar-item-active,
-body.app-dark-theme .left-sidebar .sidebar-item * { color: rgba(232,239,241,.84) !important; }
-body.app-dark-theme .left-sidebar .sidebar-item:hover,
-body.app-dark-theme .left-sidebar .sidebar-item:focus,
-body.app-dark-theme .left-sidebar .sidebar-item:active { background: rgba(255,255,255,.07) !important; }
-body.app-dark-theme .left-sidebar .sidebar-item-active,
-body.app-dark-theme .left-sidebar .sidebar-item-active * { color: rgba(232,239,241,.94) !important; background: rgba(169,150,214,.12) !important; }
-body.app-light-theme .left-sidebar .ant-menu-item:hover,
-body.app-dark-theme .left-sidebar .ant-menu-item:hover { color: inherit !important; }
+body.app-light-theme .left-sidebar .ant-menu-item:hover { color: inherit !important; }
 /* SETTINGS GLASS SURFACES — overrides bg-extend-theme and scoped menu defaults. */
 body.app-light-theme,
 body.app-light-extend-theme {
@@ -457,26 +292,10 @@ body.app-light-extend-theme {
     border-color: rgba(255, 255, 255, .24) !important;
     box-shadow: 0 8px 28px rgba(120, 70, 105, .08), inset 0 1px rgba(255,255,255,.28) !important;
   }
-  .menu-body { display: flex; overflow: hidden; border-radius: 16px !important; }
-  .left-menu { float: none !important; flex: 0 0 240px; border-right: 1px solid rgba(255,255,255,.22) !important; }
+  .menu-body { border-radius: 16px !important; }
+  .left-menu { border-right: 1px solid rgba(255,255,255,.22) !important; }
   .right-content { background: rgba(255,255,255,.06) !important; }
   .left-menu .btn, .left-menu .btn:hover, .left-menu .btn.isActive { background-color: rgba(255,255,255,.10) !important; color: #60485c !important; }
-  .content-box { border-radius: 14px !important; }
-}
-body.app-dark-theme,
-body.app-dark-extend-theme {
-  .card-panel, .CardWrapper, .content-box, .menu-body, .left-menu, .right-content, .mobile-menu-body {
-    background: rgba(12, 14, 28, .18) !important;
-    background-color: rgba(12, 14, 28, .18) !important;
-    backdrop-filter: saturate(145%) blur(16px) !important;
-    -webkit-backdrop-filter: saturate(145%) blur(16px) !important;
-    border-color: rgba(255, 255, 255, .13) !important;
-    box-shadow: 0 10px 32px rgba(0,0,0,.26), inset 0 1px rgba(255,255,255,.08) !important;
-  }
-  .menu-body { display: flex; overflow: hidden; border-radius: 16px !important; }
-  .left-menu { float: none !important; flex: 0 0 240px; border-right: 1px solid rgba(255,255,255,.10) !important; }
-  .right-content { background: rgba(0,0,0,.08) !important; }
-  .left-menu .btn, .left-menu .btn:hover, .left-menu .btn.isActive { background-color: rgba(255,255,255,.07) !important; color: rgba(232,239,241,.86) !important; }
   .content-box { border-radius: 14px !important; }
 }
 
@@ -485,19 +304,9 @@ body.app-light-theme :is(.ant-input,.ant-input-affix-wrapper,.ant-input-number,.
 body.app-light-extend-theme :is(.ant-input,.ant-input-affix-wrapper,.ant-input-number,.ant-select-selector,.ant-picker,.ant-upload) {
   background-color: rgba(255,255,255,.20) !important;
 }
-body.app-dark-theme :is(.ant-input,.ant-input-affix-wrapper,.ant-input-number,.ant-select-selector,.ant-picker,.ant-upload),
-body.app-dark-extend-theme :is(.ant-input,.ant-input-affix-wrapper,.ant-input-number,.ant-select-selector,.ant-picker,.ant-upload) {
-  background-color: rgba(8,10,22,.22) !important;
-}
 body.app-light-theme :is(.ant-modal-content,.ant-drawer-content,.ant-select-dropdown,.ant-picker-panel-container,.ant-dropdown-menu),
 body.app-light-extend-theme :is(.ant-modal-content,.ant-drawer-content,.ant-select-dropdown,.ant-picker-panel-container,.ant-dropdown-menu) {
   background: rgba(255,250,253,.18) !important;
-  backdrop-filter: saturate(145%) blur(18px) !important;
-  -webkit-backdrop-filter: saturate(145%) blur(18px) !important;
-}
-body.app-dark-theme :is(.ant-modal-content,.ant-drawer-content,.ant-select-dropdown,.ant-picker-panel-container,.ant-dropdown-menu),
-body.app-dark-extend-theme :is(.ant-modal-content,.ant-drawer-content,.ant-select-dropdown,.ant-picker-panel-container,.ant-dropdown-menu) {
-  background: rgba(10,12,25,.24) !important;
   backdrop-filter: saturate(145%) blur(18px) !important;
   -webkit-backdrop-filter: saturate(145%) blur(18px) !important;
 }
@@ -512,16 +321,6 @@ body.app-light-extend-theme .log-item {
 }
 body.app-light-theme .log-item:hover,
 body.app-light-extend-theme .log-item:hover { background: rgba(255,255,255,.18) !important; }
-body.app-dark-theme .log-item,
-body.app-dark-extend-theme .log-item {
-  background: rgba(10,13,27,.16) !important;
-  border-color: rgba(255,255,255,.12) !important;
-  color: rgba(232,239,241,.88) !important;
-  backdrop-filter: saturate(145%) blur(12px) !important;
-  -webkit-backdrop-filter: saturate(145%) blur(12px) !important;
-}
-body.app-dark-theme .log-item:hover,
-body.app-dark-extend-theme .log-item:hover { background: rgba(255,255,255,.07) !important; }
 
 /* Neutral buttons use theme-tinted glass, never opaque white. */
 body.app-light-theme .ant-btn-default:not(.ant-btn-dangerous),
@@ -541,23 +340,6 @@ body.app-light-extend-theme .ant-btn-default:not(:disabled):hover {
   border-color: rgba(216,91,145,.36) !important;
   color: #b74377 !important;
 }
-body.app-dark-theme .ant-btn-default:not(.ant-btn-dangerous),
-body.app-dark-extend-theme .ant-btn-default:not(.ant-btn-dangerous),
-body.app-dark-theme .ant-btn:not(.ant-btn-primary):not(.ant-btn-link):not(.ant-btn-text):not(.ant-btn-dangerous),
-body.app-dark-extend-theme .ant-btn:not(.ant-btn-primary):not(.ant-btn-link):not(.ant-btn-text):not(.ant-btn-dangerous) {
-  background: rgba(10,13,27,.20) !important;
-  border-color: rgba(143,203,208,.24) !important;
-  color: rgba(232,239,241,.88) !important;
-  backdrop-filter: saturate(145%) blur(12px) !important;
-  -webkit-backdrop-filter: saturate(145%) blur(12px) !important;
-  box-shadow: inset 0 1px rgba(255,255,255,.08), 0 5px 14px rgba(0,0,0,.16) !important;
-}
-body.app-dark-theme .ant-btn-default:not(:disabled):hover,
-body.app-dark-extend-theme .ant-btn-default:not(:disabled):hover {
-  background: rgba(143,203,208,.11) !important;
-  border-color: rgba(143,203,208,.36) !important;
-  color: #b9e0e3 !important;
-}
 
 /* Dangerous actions remain recognizably dangerous, but still glass. */
 body.app-light-theme .ant-btn-dangerous,
@@ -565,14 +347,6 @@ body.app-light-extend-theme .ant-btn-dangerous {
   background: rgba(239,68,68,.08) !important;
   border-color: rgba(220,38,38,.28) !important;
   color: #c43838 !important;
-  backdrop-filter: blur(12px) !important;
-  -webkit-backdrop-filter: blur(12px) !important;
-}
-body.app-dark-theme .ant-btn-dangerous,
-body.app-dark-extend-theme .ant-btn-dangerous {
-  background: rgba(239,68,68,.10) !important;
-  border-color: rgba(248,113,113,.28) !important;
-  color: #ffaaaa !important;
   backdrop-filter: blur(12px) !important;
   -webkit-backdrop-filter: blur(12px) !important;
 }
@@ -586,7 +360,7 @@ body.app-light-extend-theme {
   --dream-panel-border: rgba(255, 255, 255, .54);
   --dream-panel-shadow: 0 18px 48px rgba(92, 84, 126, .13), 0 4px 14px rgba(113, 92, 126, .07), inset 0 1px rgba(255,255,255,.62);
   --dream-control-bg: rgba(255, 255, 255, .42);
-  --dream-control-border: rgba(214, 121, 164, .24);
+  --dream-control-border: rgba(214, 150, 178, .15);
   --dream-accent: #c85f91;
   --dream-accent-2: #6aaeb8;
   --dream-text: #57495f;
@@ -595,29 +369,10 @@ body.app-light-extend-theme {
   background-image:
     linear-gradient(116deg, rgba(255, 237, 247, .62) 0%, rgba(236, 246, 255, .46) 36%, rgba(247, 241, 255, .55) 68%, rgba(240, 252, 250, .48) 100%),
     linear-gradient(180deg, rgba(255,255,255,.12), rgba(241,246,255,.26)),
-    url("./anime-bg-light.jpg") !important;
+    url("./anime-bg-light.webp") !important;
 }
 
-body.app-dark-theme,
-body.app-dark-extend-theme {
-  --dream-panel-bg: rgba(18, 18, 38, .36);
-  --dream-panel-bg-strong: rgba(24, 25, 48, .5);
-  --dream-panel-border: rgba(226, 232, 255, .16);
-  --dream-panel-shadow: 0 20px 54px rgba(0, 0, 0, .34), 0 0 34px rgba(153, 130, 214, .08), inset 0 1px rgba(255,255,255,.08);
-  --dream-control-bg: rgba(16, 19, 38, .44);
-  --dream-control-border: rgba(159, 214, 222, .22);
-  --dream-accent: #f1a5c7;
-  --dream-accent-2: #9ed6dd;
-  --dream-text: rgba(239, 243, 250, .9);
-  --dream-text-soft: rgba(206, 216, 226, .72);
-  background-color: #090b18 !important;
-  background-image:
-    linear-gradient(120deg, rgba(9, 12, 27, .76) 0%, rgba(21, 18, 43, .58) 34%, rgba(9, 18, 32, .68) 64%, rgba(23, 16, 38, .7) 100%),
-    linear-gradient(180deg, rgba(21, 27, 48, .1), rgba(6, 8, 18, .28)),
-    url("./anime-bg-dark.jpg") !important;
-}
-
-body:is(.app-light-theme, .app-light-extend-theme, .app-dark-theme, .app-dark-extend-theme) {
+body:is(.app-light-theme, .app-light-extend-theme) {
   background-size: cover !important;
   background-position: center 42% !important;
   background-repeat: no-repeat !important;
@@ -625,7 +380,7 @@ body:is(.app-light-theme, .app-light-extend-theme, .app-dark-theme, .app-dark-ex
   color: var(--dream-text) !important;
 }
 
-body:is(.app-light-theme, .app-light-extend-theme, .app-dark-theme, .app-dark-extend-theme) #app-mount-point :is(.card-panel, .global-card-container-shadow, .ant-card, .CardWrapper, .new-card-list, .content-box, .inner-card-wrapper) {
+body:is(.app-light-theme, .app-light-extend-theme) #app-mount-point :is(.card-panel, .global-card-container-shadow, .ant-card, .CardWrapper, .new-card-list, .content-box, .inner-card-wrapper) {
   background:
     linear-gradient(145deg, var(--dream-panel-bg-strong), var(--dream-panel-bg)) !important;
   border-color: var(--dream-panel-border) !important;
@@ -634,7 +389,7 @@ body:is(.app-light-theme, .app-light-extend-theme, .app-dark-theme, .app-dark-ex
   -webkit-backdrop-filter: saturate(142%) blur(22px) !important;
 }
 
-body:is(.app-light-theme, .app-light-extend-theme, .app-dark-theme, .app-dark-extend-theme) #app-mount-point :is(.card-panel, .ant-card, .CardWrapper):hover {
+body:is(.app-light-theme, .app-light-extend-theme) #app-mount-point :is(.card-panel, .ant-card, .CardWrapper):hover {
   transform: translateY(-1px);
   border-color: color-mix(in srgb, var(--dream-accent) 28%, var(--dream-panel-border)) !important;
   box-shadow:
@@ -643,7 +398,7 @@ body:is(.app-light-theme, .app-light-extend-theme, .app-dark-theme, .app-dark-ex
     inset 0 1px rgba(255,255,255,.46) !important;
 }
 
-body:is(.app-light-theme, .app-light-extend-theme, .app-dark-theme, .app-dark-extend-theme) #app-mount-point :is(.app-header-wrapper, .left-sidebar, .fab-menu-panel, .fab-ball) {
+body:is(.app-light-theme, .app-light-extend-theme) #app-mount-point :is(.app-header-wrapper, .left-sidebar, .fab-menu-panel, .fab-ball) {
   background:
     linear-gradient(155deg, color-mix(in srgb, var(--dream-panel-bg-strong) 84%, transparent), color-mix(in srgb, var(--dream-panel-bg) 86%, transparent)) !important;
   border-color: var(--dream-panel-border) !important;
@@ -656,21 +411,17 @@ body:is(.app-light-theme, .app-light-extend-theme) #app-mount-point .left-sideba
   border-right-color: rgba(255, 255, 255, .58) !important;
 }
 
-body:is(.app-dark-theme, .app-dark-extend-theme) #app-mount-point .left-sidebar {
-  border-right-color: rgba(226, 232, 255, .14) !important;
-}
-
-body:is(.app-light-theme, .app-light-extend-theme, .app-dark-theme, .app-dark-extend-theme) #app-mount-point :is(.sidebar-item, .nav-button, .left-menu .btn) {
+body:is(.app-light-theme, .app-light-extend-theme) #app-mount-point :is(.sidebar-item, .nav-button, .left-menu .btn) {
   color: var(--dream-text-soft) !important;
 }
 
-body:is(.app-light-theme, .app-light-extend-theme, .app-dark-theme, .app-dark-extend-theme) #app-mount-point :is(.sidebar-item, .nav-button, .left-menu .btn):hover {
+body:is(.app-light-theme, .app-light-extend-theme) #app-mount-point :is(.sidebar-item, .nav-button, .left-menu .btn):hover {
   color: var(--dream-text) !important;
   background: color-mix(in srgb, var(--dream-accent-2) 14%, transparent) !important;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dream-accent-2) 22%, transparent) !important;
 }
 
-body:is(.app-light-theme, .app-light-extend-theme, .app-dark-theme, .app-dark-extend-theme) #app-mount-point :is(.sidebar-item-active, .nav-button-active, .left-menu .btn.isActive, .ant-menu-item-selected) {
+body:is(.app-light-theme, .app-light-extend-theme) #app-mount-point :is(.sidebar-item-active, .nav-button-active, .left-menu .btn.isActive, .ant-menu-item-selected) {
   color: var(--dream-accent) !important;
   background:
     linear-gradient(90deg, color-mix(in srgb, var(--dream-accent) 18%, transparent), color-mix(in srgb, var(--dream-accent-2) 10%, transparent)) !important;
@@ -679,7 +430,7 @@ body:is(.app-light-theme, .app-light-extend-theme, .app-dark-theme, .app-dark-ex
     inset 0 0 0 1px color-mix(in srgb, var(--dream-accent) 20%, transparent) !important;
 }
 
-body:is(.app-light-theme, .app-light-extend-theme, .app-dark-theme, .app-dark-extend-theme) #app-mount-point :is(.ant-input, .ant-input-affix-wrapper, .ant-input-number, .ant-select-selector, .ant-picker, .ant-segmented, .ant-btn-default:not(.ant-btn-dangerous)) {
+body:is(.app-light-theme, .app-light-extend-theme) #app-mount-point :is(.ant-input, .ant-input-affix-wrapper, .ant-input-number, .ant-select-selector, .ant-picker, .ant-segmented, .ant-btn-default:not(.ant-btn-dangerous)) {
   background: var(--dream-control-bg) !important;
   border-color: var(--dream-control-border) !important;
   color: var(--dream-text) !important;
@@ -688,19 +439,19 @@ body:is(.app-light-theme, .app-light-extend-theme, .app-dark-theme, .app-dark-ex
   -webkit-backdrop-filter: saturate(132%) blur(16px) !important;
 }
 
-body:is(.app-light-theme, .app-light-extend-theme, .app-dark-theme, .app-dark-extend-theme) #app-mount-point :is(.ant-input:focus, .ant-input-focused, .ant-input-affix-wrapper-focused, .ant-input-number-focused, .ant-select-focused .ant-select-selector, .ant-picker-focused) {
+body:is(.app-light-theme, .app-light-extend-theme) #app-mount-point :is(.ant-input:focus, .ant-input-focused, .ant-input-affix-wrapper-focused, .ant-input-number-focused, .ant-select-focused .ant-select-selector, .ant-picker-focused) {
   border-color: color-mix(in srgb, var(--dream-accent) 72%, var(--dream-accent-2)) !important;
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--dream-accent) 18%, transparent), inset 0 1px rgba(255,255,255,.22) !important;
 }
 
-body:is(.app-light-theme, .app-light-extend-theme, .app-dark-theme, .app-dark-extend-theme) #app-mount-point .ant-btn-primary {
+body:is(.app-light-theme, .app-light-extend-theme) #app-mount-point .ant-btn-primary {
   background: linear-gradient(135deg, var(--dream-accent), color-mix(in srgb, var(--dream-accent) 58%, var(--dream-accent-2))) !important;
   border-color: transparent !important;
   color: #fff !important;
   box-shadow: 0 10px 24px color-mix(in srgb, var(--dream-accent) 26%, transparent) !important;
 }
 
-body:is(.app-light-theme, .app-light-extend-theme, .app-dark-theme, .app-dark-extend-theme) #app-mount-point :is(.ant-table-thead > tr > th, .ant-table-tbody > tr > td) {
+body:is(.app-light-theme, .app-light-extend-theme) #app-mount-point :is(.ant-table-thead > tr > th, .ant-table-tbody > tr > td) {
   background: color-mix(in srgb, var(--dream-panel-bg-strong) 72%, transparent) !important;
   border-color: color-mix(in srgb, var(--dream-panel-border) 72%, transparent) !important;
 }
@@ -712,14 +463,7 @@ body:is(.app-light-theme, .app-light-extend-theme) #app-mount-point :is(.login-p
   -webkit-backdrop-filter: saturate(128%) blur(8px) !important;
 }
 
-body:is(.app-dark-theme, .app-dark-extend-theme) #app-mount-point :is(.login-page-container, .install-page-container) {
-  background:
-    linear-gradient(120deg, rgba(8, 10, 22, .32), rgba(20, 18, 40, .26)) !important;
-  backdrop-filter: saturate(132%) blur(9px) !important;
-  -webkit-backdrop-filter: saturate(132%) blur(9px) !important;
-}
-
-body:is(.app-light-theme, .app-light-extend-theme, .app-dark-theme, .app-dark-extend-theme) #app-mount-point :is(.login-panel, .install-panel) {
+body:is(.app-light-theme, .app-light-extend-theme) #app-mount-point :is(.login-panel, .install-panel) {
   background:
     linear-gradient(145deg, color-mix(in srgb, var(--dream-panel-bg-strong) 92%, transparent), color-mix(in srgb, var(--dream-panel-bg) 86%, transparent)) !important;
   border: 1px solid var(--dream-panel-border) !important;
@@ -732,16 +476,12 @@ body:is(.app-light-theme, .app-light-extend-theme) #app-mount-point :is(.login-p
   --login-panel-bg: rgba(255, 252, 255, .56);
 }
 
-body:is(.app-dark-theme, .app-dark-extend-theme) #app-mount-point :is(.login-panel, .install-panel) {
-  --login-panel-bg: rgba(20, 22, 42, .46);
-}
-
 @media (max-width: 768px) {
-  body:is(.app-light-theme, .app-light-extend-theme, .app-dark-theme, .app-dark-extend-theme) {
+  body:is(.app-light-theme, .app-light-extend-theme) {
     background-position: 58% center !important;
   }
 
-  body:is(.app-light-theme, .app-light-extend-theme, .app-dark-theme, .app-dark-extend-theme) #app-mount-point :is(.card-panel, .ant-card, .CardWrapper, .content-box) {
+  body:is(.app-light-theme, .app-light-extend-theme) #app-mount-point :is(.card-panel, .ant-card, .CardWrapper, .content-box) {
     backdrop-filter: saturate(132%) blur(18px) !important;
     -webkit-backdrop-filter: saturate(132%) blur(18px) !important;
   }

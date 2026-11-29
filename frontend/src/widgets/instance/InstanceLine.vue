@@ -175,10 +175,17 @@ const toInstanceTerminal = async () => {
     </template>
 
     <template v-else-if="column.key === 'actions' && !node">
+      <!--
+        这些按钮只有图标、没有可见文字，必须显式给 title + aria-label：
+        否则鼠标悬浮没有提示、读屏软件只会念出一个无意义的 "button"。
+        title 兼作原生 tooltip，aria-label 供辅助技术朗读。
+      -->
       <a-space warp :size="6" style="padding-right: 10px">
         <a-button
           v-if="record.inst.moreInfo?.isStopped && canStart"
           size="small"
+          :title="t('COLLAB_ACTION_START')"
+          :aria-label="t('COLLAB_ACTION_START')"
           :loading="openLoading"
           @click.stop="execInstanceAction('start')"
         >
@@ -187,6 +194,8 @@ const toInstanceTerminal = async () => {
         <a-button
           v-if="record.inst.moreInfo?.isRunning && canStop"
           size="small"
+          :title="t('COLLAB_ACTION_STOP')"
+          :aria-label="t('COLLAB_ACTION_STOP')"
           :loading="stopLoading"
           @click.stop="execInstanceAction('stop')"
         >
@@ -195,16 +204,30 @@ const toInstanceTerminal = async () => {
         <a-button
           v-if="canRestart"
           size="small"
+          :title="t('COLLAB_ACTION_RESTART')"
+          :aria-label="t('COLLAB_ACTION_RESTART')"
           :disabled="!record.inst.moreInfo?.isRunning"
           :loading="restartLoading"
           @click.stop="execInstanceAction('restart')"
         >
           <RedoOutlined style="font-size: 13px" />
         </a-button>
-        <a-button size="small" @click.stop="toInstanceTerminal()">
+        <a-button
+          size="small"
+          :title="t('COLLAB_OPEN_TERMINAL')"
+          :aria-label="t('COLLAB_OPEN_TERMINAL')"
+          @click.stop="toInstanceTerminal()"
+        >
           <CodeOutlined style="font-size: 13px" />
         </a-button>
-        <a-button v-if="!permissions.isShared.value" size="small" danger @click.stop="tryDeleteInstance()">
+        <a-button
+          v-if="!permissions.isShared.value"
+          size="small"
+          danger
+          :title="t('TXT_CODE_6f2c1806')"
+          :aria-label="t('TXT_CODE_6f2c1806')"
+          @click.stop="tryDeleteInstance()"
+        >
           <DeleteOutlined style="font-size: 13px" />
         </a-button>
       </a-space>

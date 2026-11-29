@@ -245,6 +245,49 @@ const cards = computed<PerfCardItem[]>(() => {
   }
 }
 
+/* 手机端把性能卡片压成一行矮条。
+   原本每张 46px 高、还带 3px 进度条，在终端页会从本就紧张的竖向空间里
+   再吃掉近 50px，是终端显小的主要原因之一。压到 30px 并隐藏进度条后
+   信息仍完整（CPU / 内存 / 流量），只是一行更紧凑。 */
+@media (max-width: 992px) {
+  .perf-cards {
+    gap: 6px;
+    padding-bottom: 0;
+  }
+
+  .perf-card {
+    height: 30px;
+    flex: 1 0 126px;
+    border-radius: 7px;
+  }
+
+  .perf-card__body {
+    padding: 0 8px;
+    gap: 6px;
+  }
+
+  .perf-card__icon {
+    width: 20px;
+    height: 20px;
+    font-size: 11px;
+    border-radius: 5px;
+  }
+
+  .perf-card__label {
+    font-size: 9px;
+    line-height: 1.1;
+  }
+
+  .perf-card__value {
+    font-size: 11px;
+    line-height: 1.1;
+  }
+
+  .perf-card__bar-track {
+    display: none;
+  }
+}
+
 .perf-card__body {
   flex: 1;
   display: flex;

@@ -80,27 +80,10 @@
   @extend .bg-extend-css;
 }
 
-.app-dark-extend-theme {
-  --level-0-bg-color: rgba(8, 10, 22, .24);
-  --level-1-bg-color: rgba(12, 14, 28, .18);
-  --level-2-bg-color: rgba(255, 255, 255, .045);
-  --control-bg-color: rgba(8, 10, 22, .22);
-  --glass-border-color: rgba(255, 255, 255, .13);
-  --primary-btn-bg: linear-gradient(135deg, #a996d6, #8873bc);
-  --danger-btn-bg: rgba(239, 68, 68, .10);
-  --danger-btn-border: rgba(248, 113, 113, .28);
-  --danger-btn-text: #ffaaaa;
-  --background-color-white: var(--level-1-bg-color);
-
-  @extend .bg-extend-css;
-}
-
 .extend-light-css .breadcrumbs { @extend .text-white-shadow; }
-.extend-dark-css .breadcrumbs { @extend .text-black-shadow; }
 
 /* Terminals never participate in the glass material system. */
-.app-light-extend-theme .terminal-wrapper,
-.app-dark-extend-theme .terminal-wrapper {
+.app-light-extend-theme .terminal-wrapper {
   background: #000 !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
@@ -112,12 +95,5 @@
     --level-1-bg-color: rgba(255, 250, 253, .18);
     --level-2-bg-color: rgba(255, 255, 255, .12);
     --app-header-bg: rgba(255, 250, 253, .20);
-  }
-
-  .app-dark-extend-theme {
-    --level-0-bg-color: rgba(8, 10, 22, .30);
-    --level-1-bg-color: rgba(12, 14, 28, .23);
-    --level-2-bg-color: rgba(255, 255, 255, .06);
-    --app-header-bg: rgba(12, 14, 28, .24);
   }
 }

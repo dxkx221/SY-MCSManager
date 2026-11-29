@@ -98,12 +98,19 @@ export async function getInstancesByUuid(
           collaborationExpiresAt: item.expiresAt
         }))
     ];
-    for (const iterator of instances) {
-      if (targetDaemonId && targetDaemonId !== iterator.daemonId) continue;
+    // 按节点分组：一个节点只发一次 RPC。
+    // 原实现是 for + await 串行请求，一个实例一次往返；
+    // 82 个实例就是 82 次串行 RPC，前端 /api/auth/?advanced=true 会因此卡住数秒，
+    // 表现就是“我的应用”卡片先空着，过很久内容突然弹出来。
+    const slots: (IAdvancedInstanceInfo | undefined)[] = new Array(instances.length);
+    const grouped = new Map<string, Array<{ index: number; item: any }>>();
+
+    instances.forEach((iterator: any, index: number) => {
+      if (targetDaemonId && targetDaemonId !== iterator.daemonId) return;
       const remoteService = RemoteServiceSubsystem.getInstance(iterator.daemonId);
       if (!remoteService || !remoteService.available) {
         // If the remote service doesn't exist at all, load a deleted prompt
-        resInstances.push({
+        slots[index] = {
           hostIp: "-- Unknown --",
           instanceUuid: iterator.instanceUuid,
           daemonId: iterator.daemonId,
@@ -119,52 +126,69 @@ export async function getInstancesByUuid(
           processType: "",
           docker: {},
           info: {},
-          collaborationRole: (iterator as any).collaborationRole,
-          collaborationPermissions: (iterator as any).collaborationPermissions,
-          collaborationOwnerUuid: (iterator as any).collaborationOwnerUuid,
-          collaborationOwnerName: (iterator as any).collaborationOwnerName,
-          collaborationExpiresAt: (iterator as any).collaborationExpiresAt
-        });
-        continue;
+          collaborationRole: iterator.collaborationRole,
+          collaborationPermissions: iterator.collaborationPermissions,
+          collaborationOwnerUuid: iterator.collaborationOwnerUuid,
+          collaborationOwnerName: iterator.collaborationOwnerName,
+          collaborationExpiresAt: iterator.collaborationExpiresAt
+        } as IAdvancedInstanceInfo;
+        return;
       }
-      // Note: UUID can be integrated here to save the returned traffic, and this optimization will not be done for the time being
-      try {
-        let instancesInfo = await new RemoteRequest(remoteService).request("instance/section", {
-          instanceUuids: [iterator.instanceUuid]
-        });
-        if (!instancesInfo || instancesInfo.length === 0) continue;
-        instancesInfo = instancesInfo[0];
-        resInstances.push({
-          // 安全：不再向浏览器下发节点真实地址（ip:port）。
-          // 这个字段会随 /api/auth 返回给任意登录用户，等于把全部节点拓扑公开。
-          // 需要节点地址的管理员请走 /api/service/remote_services（admin 权限）。
-          // 前端显示改用 remarks（节点备注名）。
-          hostIp: "",
-          remarks: remoteService.config.remarks,
-          instanceUuid: instancesInfo.instanceUuid,
-          daemonId: remoteService.uuid,
-          status: instancesInfo.status,
-          nickname: instancesInfo.config.nickname,
-          ie: instancesInfo.config.ie,
-          oe: instancesInfo.config.oe,
-          endTime: instancesInfo.config.endTime,
-          lastDatetime: instancesInfo.config.lastDatetime,
-          stopCommand: instancesInfo.config.stopCommand,
-          type: instancesInfo.config.type,
-          processType: instancesInfo.config.processType,
-          docker: instancesInfo.config.docker || {},
-          info: instancesInfo.info || {},
-          collaborationRole: (iterator as any).collaborationRole,
-          collaborationPermissions: (iterator as any).collaborationPermissions,
-          collaborationOwnerUuid: (iterator as any).collaborationOwnerUuid,
-          collaborationOwnerName: (iterator as any).collaborationOwnerName,
-          collaborationExpiresAt: (iterator as any).collaborationExpiresAt
-        });
-      } catch (error) {
-        // ignore error
-        continue;
-      }
-    }
+      const bucket = grouped.get(remoteService.uuid);
+      if (bucket) bucket.push({ index, item: iterator });
+      else grouped.set(remoteService.uuid, [{ index, item: iterator }]);
+    });
+
+    await Promise.all(
+      Array.from(grouped.entries()).map(async ([daemonId, entries]) => {
+        const remoteService = RemoteServiceSubsystem.getInstance(daemonId);
+        if (!remoteService) return;
+        try {
+          const list = await new RemoteRequest(remoteService).request("instance/section", {
+            instanceUuids: entries.map((entry) => entry.item.instanceUuid)
+          });
+          const infoMap = new Map<string, any>(
+            (Array.isArray(list) ? list : []).map((item: any) => [item?.instanceUuid, item])
+          );
+          for (const entry of entries) {
+            const iterator = entry.item;
+            const instancesInfo = infoMap.get(iterator.instanceUuid);
+            if (!instancesInfo || !instancesInfo.config) continue;
+            slots[entry.index] = {
+              // 安全：不再向浏览器下发节点真实地址（ip:port）。
+              // 这个字段会随 /api/auth 返回给任意登录用户，等于把全部节点拓扑公开。
+              // 需要节点地址的管理员请走 /api/service/remote_services（admin 权限）。
+              // 前端显示改用 remarks（节点备注名）。
+              hostIp: "",
+              remarks: remoteService.config.remarks,
+              instanceUuid: instancesInfo.instanceUuid,
+              daemonId: remoteService.uuid,
+              status: instancesInfo.status,
+              nickname: instancesInfo.config.nickname,
+              ie: instancesInfo.config.ie,
+              oe: instancesInfo.config.oe,
+              endTime: instancesInfo.config.endTime,
+              lastDatetime: instancesInfo.config.lastDatetime,
+              stopCommand: instancesInfo.config.stopCommand,
+              type: instancesInfo.config.type,
+              processType: instancesInfo.config.processType,
+              docker: instancesInfo.config.docker || {},
+              info: instancesInfo.info || {},
+              collaborationRole: iterator.collaborationRole,
+              collaborationPermissions: iterator.collaborationPermissions,
+              collaborationOwnerUuid: iterator.collaborationOwnerUuid,
+              collaborationOwnerName: iterator.collaborationOwnerName,
+              collaborationExpiresAt: iterator.collaborationExpiresAt
+            } as IAdvancedInstanceInfo;
+          }
+        } catch (error) {
+          // 单个节点失败不影响其它节点
+        }
+      })
+    );
+
+    // 保持与 user.instances 一致的顺序
+    resInstances = slots.filter((item): item is IAdvancedInstanceInfo => Boolean(item));
   } else {
     resInstances = [
       ...user.instances,

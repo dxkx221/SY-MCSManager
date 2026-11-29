@@ -124,8 +124,10 @@ router.get(
   permission({ level: ROLE.ADMIN }),
   async (ctx: Koa.ParameterizedContext) => {
     const page = toNumber(ctx.query.page as string) ?? 1;
-    const pageSize = toNumber(ctx.query.pageSize as string) ?? 20;
-    ctx.body = redeemService.listCodes(page, pageSize);
+    // 分页上限：这里曾是唯一没有夹取 pageSize 的列表接口，
+  // 传个超大 pageSize 就能让面板一次性把全部兑换码读进内存（内存放大 / DoS）。
+  const pageSize = Math.min(200, Math.max(1, toNumber(ctx.query.pageSize as string) ?? 20));
+    ctx.body = await redeemService.listCodes(page, pageSize);
   }
 );
 
@@ -179,7 +181,7 @@ router.post(
     if (hours <= 0) throw new Error("hours must be positive");
     if (maxUses < 1) throw new Error("maxUses must be at least 1");
 
-    const result = redeemService.createBatch({
+    const result = await redeemService.createBatch({
       count: 1,
       hours,
       maxUses,
@@ -249,7 +251,7 @@ router.post(
 
     if (hours <= 0) throw new Error("hours must be positive");
 
-    const result = redeemService.createBatch({
+    const result = await redeemService.createBatch({
       count,
       hours,
       maxUses,
@@ -271,7 +273,7 @@ router.get(
   "/batches",
   permission({ level: ROLE.ADMIN }),
   async (ctx: Koa.ParameterizedContext) => {
-    ctx.body = redeemService.listBatches();
+    ctx.body = await redeemService.listBatches();
   }
 );
 
@@ -280,9 +282,9 @@ router.get(
   permission({ level: ROLE.ADMIN }),
   async (ctx: Koa.ParameterizedContext) => {
     const batchId = toText(ctx.params.id) ?? "";
-    const batch = redeemService.getBatch(batchId);
+    const batch = await redeemService.getBatch(batchId);
     if (!batch) throw new Error("Batch not found");
-    const codes = redeemService.getUnusedCodesByBatch(batchId);
+    const codes = await redeemService.getUnusedCodesByBatch(batchId);
     const header = `套餐：${batch.planName}｜时长：${batch.durationLabel}｜数量：${codes.length}`;
     ctx.set("Content-Type", "text/plain; charset=utf-8");
     ctx.set("Content-Disposition", `attachment; filename="redeem_batch_${Date.now()}.txt"`);
@@ -296,7 +298,7 @@ router.delete(
   async (ctx: Koa.ParameterizedContext) => {
     const batchId = toText(ctx.params.id) ?? "";
     ctx.body = await execWithMutexId(REDEEM_MUTATION_LOCK, async () => {
-      const result = redeemService.deleteBatch(batchId);
+      const result = await redeemService.deleteBatch(batchId);
       logger.info(`[REDEEM] Admin ${ctx.session?.userName ?? "admin"} deleted unused batch ${batchId} (${result.deletedCount} codes)`);
       return result;
     });
@@ -312,7 +314,7 @@ router.delete(
     if (!Array.isArray(ids)) throw new Error("Expected an array of code ids");
 
     for (const id of ids) {
-      redeemService.deleteCode(id);
+      await redeemService.deleteCode(id);
     }
     ctx.body = true;
   }
@@ -324,7 +326,7 @@ router.get(
   permission({ level: ROLE.ADMIN }),
   async (ctx: Koa.ParameterizedContext) => {
     const planId = toText(ctx.query.planId as string) ?? "";
-    const allUnused = redeemService.getUnusedCodes();
+    const allUnused = await redeemService.getUnusedCodes();
 
     let codes: typeof allUnused;
     let header: string;
@@ -515,9 +517,9 @@ router.post(
 
     const response = await execWithMutexId(REDEEM_MUTATION_LOCK, async () => {
       // Validate the redeem code first; consume it only after instance operation succeeds.
-      const redeemInfo = redeemService.checkCode(code, userKey);
+      const redeemInfo = await redeemService.checkCode(code, userKey);
       if (!redeemInfo) {
-        const diag = redeemService.getCodeDiagnostics(code);
+        const diag = await redeemService.getCodeDiagnostics(code);
         logger.warn(
           `[REDEEM] Invalid code input by ${username}: normalized=${diag.normalized || "<empty>"}, total=${diag.total}, matched=${diag.matched}, exhausted=${diag.exhausted}, samples=${diag.samples.join(",")}`
         );
@@ -597,7 +599,7 @@ router.post(
         instanceId ? RequestAction.RENEW : RequestAction.BUY,
         params
       );
-      redeemService.consumeCode(code, userKey);
+      await redeemService.consumeCode(code, userKey);
       return { ...result, daemon_id: daemonId, product_id: productId };
     });
 
