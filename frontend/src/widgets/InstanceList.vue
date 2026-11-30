@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ALL_DAEMON_MODE } from "@/config/const";
 import { t } from "@/lang/i18n";
-import type { LayoutCard } from "@/types/index";
+import type { InstanceDetail, LayoutCard } from "@/types/index";
 import {
   AppstoreOutlined,
   CloseOutlined,
@@ -15,11 +15,10 @@ import {
   PlayCircleOutlined,
   PlusOutlined,
   RedoOutlined,
-  SearchOutlined,
   WarningOutlined,
   FieldTimeOutlined
 } from "@ant-design/icons-vue";
-import { computed, h, onMounted, ref } from "vue";
+import { computed, h, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import BetweenMenus from "@/components/BetweenMenus.vue";
 import SearchFilterBar from "@/components/SearchFilterBar.vue";
@@ -41,12 +40,12 @@ import type { AntColumnsType } from "@/types/ant";
 import { INSTANCE_STATUS } from "@/types/const";
 import { Modal, notification } from "ant-design-vue";
 import type { InstanceMoreDetail } from "../hooks/useInstance";
-import { useInstanceMoreDetail } from "../hooks/useInstance";
+import { withInstanceMoreDetail } from "../hooks/useInstance";
 import { computeNodeName } from "../tools/nodes";
 import type { NodeStatus } from "../types/index";
 import InstanceLine from "./instance/InstanceLine.vue";
 import Shortcut from "./instance/Shortcut.vue";
-import throttle from "lodash/throttle";
+import debounce from "lodash/debounce";
 
 defineProps<{
   card: LayoutCard;
@@ -63,9 +62,10 @@ const operationForm = ref({
 const currentRemoteNode = ref<NodeStatus>();
 const isGlobalDaemonMode = computed(() => currentRemoteNode.value?.uuid === ALL_DAEMON_MODE);
 
-const { execute: getNodes, state: nodes, isLoading: loadingNodes } = remoteNodeList();
-const { execute: getInstances, state: instances, isLoading: loadingInstance } = remoteInstances();
-const isGlobalLoading = ref(true);
+const { execute: getNodes, state: nodes } = remoteNodeList();
+const instances = ref<ReturnType<typeof remoteInstances>["state"]["value"]>();
+const isLoading = ref(true);
+const isSearchPending = ref(false);
 const { updateTagTips, tagTips } = useInstanceTagTips();
 const {
   tags: selectedTags,
@@ -76,213 +76,278 @@ const {
   clearTags
 } = useInstanceTagSearch();
 
-const isLoading = computed(
-  () => loadingNodes.value || loadingInstance.value || isGlobalLoading.value
+const loadFailed = ref(false);
+const instanceItems = computed(() => instances.value?.data ?? []);
+const globalQuery = ref<{ status: string; instance_name: string }>();
+const hasLoaded = computed(() =>
+  isGlobalDaemonMode.value ? !!globalQuery.value : !!instances.value
 );
 
-const lastGoodInstances = ref<any>(null);
-const loadFailed = ref(false);
-
-const instancesMoreInfo = computed(() => {
-  const newInstances: InstanceMoreDetail[] = [];
-  const source = instances.value ?? lastGoodInstances.value;
-  for (const instance of source?.data || []) {
-    const instanceMoreInfo = useInstanceMoreDetail(instance);
-    newInstances.push(instanceMoreInfo);
-  }
-  return newInstances || [];
-});
-
+let pendingNodes: Promise<void> | undefined;
 const initNodes = async () => {
   await getNodes();
   nodes?.value?.sort((a, b) => (a.available === b.available ? 0 : a.available ? -1 : 1));
   if (nodes.value?.length === 0) {
     return reportErrorMsg(t("TXT_CODE_e3d96a26"));
   }
-  if (localStorage.getItem("pageSelectedRemote")) {
-    currentRemoteNode.value = JSON.parse(localStorage.pageSelectedRemote);
-    if (isGlobalDaemonMode.value) return;
-    if (!nodes.value?.some((item) => item.uuid === currentRemoteNode.value?.uuid)) {
-      currentRemoteNode.value = undefined;
-    }
-  } else {
-    currentRemoteNode.value = nodes.value?.[0];
-  }
 };
 
-const tableTreeData = ref<any[]>([]);
+const selectInitialNode = () => {
+  const saved = localStorage.getItem("pageSelectedRemote");
+  const node: NodeStatus | undefined = saved ? JSON.parse(saved) : undefined;
+  currentRemoteNode.value =
+    node?.uuid === ALL_DAEMON_MODE
+      ? node
+      : (nodes.value?.find((item) => item.uuid === node?.uuid) ?? nodes.value?.[0]);
+};
 
-let retryTimer: any = null;
+interface InstanceRow {
+  daemonId: string;
+  key: string;
+  name: string;
+  inst: InstanceMoreDetail;
+  isLoadMore?: false;
+}
+
+interface LoadMoreRow {
+  isLoadMore: true;
+  daemonId: string;
+  key: string;
+}
+
+interface NodeRow {
+  key: string;
+  name: string;
+  node: NodeStatus;
+  maxPage: number;
+  nodeCurrentPage: number;
+  children: (InstanceRow | LoadMoreRow)[];
+}
+
+const instanceRow = (daemonId: string, instance: InstanceDetail): InstanceRow => {
+  const inst = withInstanceMoreDetail(instance);
+  return { daemonId, key: inst.instanceUuid, name: inst.config?.nickname || inst.instanceUuid, inst };
+};
+
+const loadMoreRow = (daemonId: string): LoadMoreRow => ({
+  isLoadMore: true,
+  daemonId,
+  key: `${daemonId}-load-more`
+});
+
+const tableTreeData = ref<NodeRow[]>([]);
+const loadingMore = ref(new Set<string>());
+const detailRequests = new Map<InstanceRow, symbol>();
+let latestRequest = 0;
+let disposed = false;
+
+let retryTimer: ReturnType<typeof setTimeout> | undefined;
 let retryCount = 0;
+const invalidateList = () => {
+  clearTimeout(retryTimer);
+  retryTimer = undefined;
+  loadingMore.value.clear();
+  detailRequests.clear();
+  return ++latestRequest;
+};
+
 const markLoadFailed = () => {
   loadFailed.value = true;
   if (retryTimer || retryCount >= 3) return;
   const delay = [5000, 10000, 20000][retryCount] ?? 20000;
   retryCount += 1;
-  retryTimer = setTimeout(async () => {
-    retryTimer = null;
-    await initInstancesData();
+  retryTimer = setTimeout(() => {
+    retryTimer = undefined;
+    initInstancesData();
   }, delay);
 };
 
-const initInstancesData = async (resetPage?: boolean, daemonId?: string, instanceId?: string) => {
+const initInstancesData = async (resetPage = false) => {
+  if (disposed) return;
+  fetchAfterInput.cancel();
+  const request = invalidateList();
+  if (resetPage || isSearchPending.value) {
+    operationForm.value.currentPage = 1;
+    retryCount = 0;
+  }
+  isSearchPending.value = false;
+  selectedInstance.value = [];
+  isLoading.value = true;
   try {
-    selectedInstance.value = [];
-    if (resetPage) operationForm.value.currentPage = 1;
-    if (!currentRemoteNode.value) await initNodes();
+    if (!nodes.value?.length) {
+      pendingNodes ??= initNodes().finally(() => {
+        pendingNodes = undefined;
+      });
+      await pendingNodes;
+    }
+    if (request !== latestRequest) return;
+    if (!currentRemoteNode.value) selectInitialNode();
+    const daemonId = currentRemoteNode.value?.uuid;
+    if (!daemonId) return;
+
+    const { status, instanceName, currentPage, pageSize } = operationForm.value;
+    const query = { status, instance_name: instanceName.trim() };
 
     if (!isGlobalDaemonMode.value) {
-      await getInstances({
+      const { value } = await remoteInstances().execute({
         params: {
-          page: operationForm.value.currentPage,
-          page_size: operationForm.value.pageSize,
-          status: operationForm.value.status,
-          instance_name: operationForm.value.instanceName.trim(),
+          ...query,
+          page: currentPage,
+          page_size: pageSize,
           tag: JSON.stringify(selectedTags.value),
-          daemonId: currentRemoteNode.value?.uuid ?? ""
+          daemonId
         }
       });
-      if (instances.value?.data) {
-        lastGoodInstances.value = instances.value;
-        loadFailed.value = false;
-        retryCount = 0;
-      } else {
-        markLoadFailed();
-      }
-      updateTagTips(instances.value?.allTags || lastGoodInstances.value?.allTags || []);
-      return;
-    }
+      if (request !== latestRequest) return;
+      if (!value?.data) return markLoadFailed();
 
-    updateTagTips([]);
-    isGlobalLoading.value = true;
-    if (daemonId && instanceId) {
-      const { execute: getInfo, state: info } = getInstanceInfo();
-      await getInfo({ params: { uuid: instanceId, daemonId } });
-      if (!info.value) return;
+      // Shortcut keeps the initially supplied detail in a ref. Update mounted cards in place.
+      const previous = new Map(instanceItems.value.map((item) => [item.instanceUuid, item]));
+      instances.value = {
+        ...value,
+        data: value.data.map((item) => {
+          const existing = previous.get(item.instanceUuid);
+          return existing ? Object.assign(existing, item) : item;
+        })
+      };
+      updateTagTips(value.allTags ?? []);
+    } else {
+      const { value } = await remoteInstancesGlobal().execute({
+        params: { ...query, page: 1, page_size: 10 }
+      });
+      if (request !== latestRequest) return;
+      if (!value) return markLoadFailed();
 
-      const targetNodeIndex = tableTreeData.value.findIndex((n) => n.key === daemonId);
-      if (targetNodeIndex === -1) return;
+      const tree: NodeRow[] = [];
+      for (const node of nodes.value ?? []) {
+        const item = value[node.uuid];
+        if (item && !item.instances) continue;
 
-      const targetChildIndex = tableTreeData.value[targetNodeIndex].children.findIndex(
-        (c: any) => c.key === instanceId
-      );
-      if (targetChildIndex === -1) return;
+        const maxPage = item?.maxPage || 1;
+        const nodeCurrentPage = item?.page || 1;
+        const children: NodeRow["children"] =
+          item?.instances.map((inst) => instanceRow(node.uuid, inst)) ?? [];
+        if (nodeCurrentPage < maxPage) children.push(loadMoreRow(node.uuid));
 
-      const d = useInstanceMoreDetail(info.value);
-      tableTreeData.value[targetNodeIndex].children[targetChildIndex].inst = d;
-      tableTreeData.value[targetNodeIndex].children[targetChildIndex].name =
-        d.config?.nickname || d.instanceUuid;
-      return;
-    }
-
-    const { execute: getGlobalInstances, state: globalInstances } = remoteInstancesGlobal();
-    await getGlobalInstances({
-      params: {
-        page: 1,
-        page_size: 10,
-        status: operationForm.value.status,
-        instance_name: operationForm.value.instanceName.trim()
-      }
-    });
-
-    if (globalInstances.value) {
-      const newTreeData = [];
-
-      if (!nodes.value) return;
-      for (const node of nodes.value) {
-        const nodesDataMap = globalInstances.value;
-        const item = nodesDataMap[node.uuid];
-
-        let children: any[] = [];
-        let nodeMaxPage = 1;
-        let nodeCurrentPage = 1;
-        if (item) {
-          nodeMaxPage = item.maxPage || 1;
-          nodeCurrentPage = item.page || 1;
-          if (!item.instances) continue;
-
-          children = item.instances.map((inst) => {
-            const d = useInstanceMoreDetail(inst);
-            return {
-              daemonId: node.uuid,
-              key: d.instanceUuid,
-              name: d.config?.nickname || d.instanceUuid,
-              inst: d
-            };
-          });
-
-          if (nodeCurrentPage < nodeMaxPage) {
-            children.push({
-              isLoadMore: true,
-              daemonId: node.uuid,
-              key: `${node.uuid}-load-more`
-            });
-          }
-        }
-
-        newTreeData.push({
+        tree.push({
           key: node.uuid,
           name: computeNodeName(node.ip, node.available, node.remarks),
-          node: node,
-          maxPage: nodeMaxPage,
-          nodeCurrentPage: nodeCurrentPage,
+          node,
+          maxPage,
+          nodeCurrentPage,
           children
         });
       }
-
-      tableTreeData.value = newTreeData;
+      tableTreeData.value = tree;
+      globalQuery.value = query;
     }
-  } catch (err) {
-    markLoadFailed();
-    return reportErrorMsg(t("TXT_CODE_e109c091"));
+    selectedInstance.value = [];
+    loadFailed.value = false;
+    retryCount = 0;
+  } catch {
+    if (request === latestRequest) {
+      markLoadFailed();
+      reportErrorMsg(t("TXT_CODE_e109c091"));
+    }
   } finally {
-    isGlobalLoading.value = false;
+    if (request === latestRequest) isLoading.value = false;
   }
 };
+
+const refreshInstanceRow = async (daemonId: string, instanceId: string) => {
+  if (isLoading.value || isSearchPending.value) return;
+  const row = tableTreeData.value
+    .find((node) => node.key === daemonId)
+    ?.children.find((child): child is InstanceRow => !child.isLoadMore && child.key === instanceId);
+  if (!row) return;
+
+  const request = Symbol();
+  detailRequests.set(row, request);
+  try {
+    const { value } = await getInstanceInfo().execute({ params: { uuid: instanceId, daemonId } });
+    if (detailRequests.get(row) === request && value) {
+      const updated = instanceRow(daemonId, value);
+      row.inst = updated.inst;
+      row.name = updated.name;
+    }
+  } catch {
+    if (detailRequests.get(row) === request) {
+      markLoadFailed();
+      reportErrorMsg(t("TXT_CODE_e109c091"));
+    }
+  } finally {
+    if (detailRequests.get(row) === request) detailRequests.delete(row);
+  }
+};
+
+const canLoadMore = computed(() => {
+  const query = globalQuery.value;
+  return (
+    isGlobalDaemonMode.value &&
+    !isLoading.value &&
+    !isSearchPending.value &&
+    query?.status === operationForm.value.status &&
+    query.instance_name === operationForm.value.instanceName.trim()
+  );
+});
 
 const loadMoreInstances = async (daemonId: string) => {
-  const targetNodeIndex = tableTreeData.value.findIndex((n) => n.key === daemonId);
-  if (targetNodeIndex === -1) return;
-  const nodeData = tableTreeData.value[targetNodeIndex];
+  const query = globalQuery.value;
+  if (!canLoadMore.value || !query || loadingMore.value.has(daemonId)) return;
 
-  const nextPage = (nodeData.nodeCurrentPage || 1) + 1;
-  const { execute: getInstances, state: instances } = remoteInstances();
-  await getInstances({
-    params: {
-      page: nextPage,
-      page_size: 10,
-      status: operationForm.value.status,
-      instance_name: operationForm.value.instanceName.trim(),
-      tag: JSON.stringify(selectedTags.value),
-      daemonId: daemonId
-    }
-  });
+  const node = tableTreeData.value.find((row) => row.key === daemonId);
+  if (!node || node.nodeCurrentPage >= node.maxPage) return;
 
-  if (!instances.value) return;
-  const newChildren = instances.value.data.map((inst) => {
-    const d = useInstanceMoreDetail(inst);
-    return {
-      daemonId: daemonId,
-      key: d.instanceUuid,
-      name: d.config?.nickname || d.instanceUuid,
-      inst: d
-    };
-  });
-
-  nodeData.children = nodeData.children.filter((c: any) => !c.isLoadMore);
-  nodeData.children.push(...newChildren);
-
-  nodeData.nodeCurrentPage = nextPage;
-  nodeData.maxPage = instances.value.maxPage;
-
-  if (nodeData.nodeCurrentPage < nodeData.maxPage) {
-    nodeData.children.push({
-      isLoadMore: true,
-      daemonId: daemonId,
-      key: `${daemonId}-load-more`
+  const request = latestRequest;
+  const nextPage = node.nodeCurrentPage + 1;
+  loadingMore.value.add(daemonId);
+  try {
+    const { value } = await remoteInstances().execute({
+      params: {
+        ...query,
+        page: nextPage,
+        page_size: 10,
+        tag: JSON.stringify(selectedTags.value),
+        daemonId
+      }
     });
+    if (request !== latestRequest || !value?.data) return;
+
+    const children = node.children.filter((child) => !child.isLoadMore);
+    const existing = new Set(children.map((child) => child.key));
+    for (const item of value.data) {
+      if (existing.has(item.instanceUuid)) continue;
+      existing.add(item.instanceUuid);
+      children.push(instanceRow(daemonId, item));
+    }
+    node.nodeCurrentPage = nextPage;
+    node.maxPage = value.maxPage;
+    node.children = nextPage < node.maxPage ? [...children, loadMoreRow(daemonId)] : children;
+  } catch {
+    if (request === latestRequest) reportErrorMsg(t("TXT_CODE_e109c091"));
+  } finally {
+    if (request === latestRequest) loadingMore.value.delete(daemonId);
   }
 };
+
+const fetchAfterInput = debounce(initInstancesData, 250);
+
+watch(
+  () => operationForm.value.instanceName.trim(),
+  () => {
+    invalidateList();
+    selectedInstance.value = [];
+    isLoading.value = false;
+    isSearchPending.value = true;
+    operationForm.value.currentPage = 1;
+    fetchAfterInput();
+  },
+  { flush: "sync" }
+);
+
+const searchInstances = () => initInstancesData(true);
+
+const refreshInstances = () => initInstancesData();
 
 /** 状态下拉选项：值沿用后端期望的字符串键，"全部"单独一条并带上语义文案 */
 const statusFilterOptions = computed(() => [
@@ -292,11 +357,6 @@ const statusFilterOptions = computed(() => [
     value: key
   }))
 ]);
-
-const handleQueryInstance = throttle(async () => {
-  selectedInstance.value = [];
-  await initInstancesData();
-}, 600);
 
 const toAppDetailPage = (daemonId: string, instanceId: string) => {
   router.push({
@@ -308,12 +368,17 @@ const toAppDetailPage = (daemonId: string, instanceId: string) => {
   });
 };
 
-const handleChangeNode = async (item: NodeStatus) => {
+const handleChangeNode = (item: NodeStatus) => {
   try {
+    if (currentRemoteNode.value?.uuid !== item.uuid) {
+      instances.value = undefined;
+      tableTreeData.value = [];
+      globalQuery.value = undefined;
+      loadFailed.value = false;
+      updateTagTips([]);
+    }
     currentRemoteNode.value = item;
     clearTags();
-    selectedInstance.value = [];
-    await initInstancesData(true);
     localStorage.setItem("pageSelectedRemote", JSON.stringify(item));
   } catch (err: any) {
     console.error(err.message);
@@ -349,18 +414,21 @@ const toNodesPage = () => {
  * 列表为空有两种完全不同的原因：真的没有实例，或者搜索/节点筛选把结果过滤空了。
  * 后者如果只显示"无内容"，用户往往以为是加载失败；给一个一键清空搜索的按钮更直接。
  */
-const clearInstanceFilters = async () => {
+const clearInstanceFilters = () => {
   operationForm.value.instanceName = "";
   operationForm.value.status = "";
-  await initInstancesData(true);
+  return initInstancesData(true);
 };
 
 const isFilteringInstances = computed(
-  () => !!operationForm.value.instanceName?.trim() || !!operationForm.value.status
+  () => !!operationForm.value.instanceName.trim() || !!operationForm.value.status
 );
 
 const multipleMode = ref(false);
-const selectedInstance = ref<InstanceMoreDetail[]>([]);
+const selectedInstance = ref<InstanceDetail[]>([]);
+const selectedInstanceIds = computed(
+  () => new Set(selectedInstance.value.map((item) => item.instanceUuid))
+);
 
 const allInstanceTableColumns: AntColumnsType[] = [
   { title: t("TXT_CODE_f70badb9"), dataIndex: "name", key: "name", width: 250, align: "left" },
@@ -412,19 +480,16 @@ const instanceTableColumns = computed<AntColumnsType[]>(() => {
   return allInstanceTableColumns.filter((c) => keep.includes(String((c as any).key)));
 });
 
-const findInstance = (item: InstanceMoreDetail) => {
-  return selectedInstance.value.find((i) => i.instanceUuid === item.instanceUuid);
-};
-
-const selectInstance = (item: InstanceMoreDetail) => {
-  if (findInstance(item)) {
-    selectedInstance.value.splice(selectedInstance.value.indexOf(item), 1);
+const selectInstance = (item: InstanceDetail) => {
+  const index = selectedInstance.value.findIndex((entry) => entry.instanceUuid === item.instanceUuid);
+  if (index !== -1) {
+    selectedInstance.value.splice(index, 1);
   } else {
     selectedInstance.value.push(item);
   }
 };
 
-const handleSelectInstance = (item: InstanceMoreDetail) => {
+const handleSelectInstance = (item: InstanceDetail) => {
   if (multipleMode.value) {
     selectInstance(item);
   } else {
@@ -433,22 +498,7 @@ const handleSelectInstance = (item: InstanceMoreDetail) => {
 };
 
 const selectAllInstances = () => {
-  selectedInstance.value = [];
-
-  if (isGlobalDaemonMode.value) {
-    for (const node of tableTreeData.value) {
-      if (!node.children) continue;
-      for (const child of node.children) {
-        if (findInstance(child.inst)) continue;
-        selectedInstance.value.push(child.inst);
-      }
-    }
-  } else {
-    for (const item of instancesMoreInfo.value) {
-      if (findInstance(item)) continue;
-      selectedInstance.value.push(item);
-    }
-  }
+  selectedInstance.value = [...instanceItems.value];
 };
 
 const exitMultipleMode = () => {
@@ -657,9 +707,15 @@ const globalNode = {
   remarks: ""
 };
 
-onMounted(async () => {
-  await initInstancesData();
-  setRefreshFn(initInstancesData);
+onMounted(() => {
+  setRefreshFn(searchInstances);
+  return initInstancesData();
+});
+
+onBeforeUnmount(() => {
+  disposed = true;
+  fetchAfterInput.cancel();
+  invalidateList();
 });
 </script>
 
@@ -750,7 +806,8 @@ onMounted(async () => {
                 :filter-options="statusFilterOptions"
                 :filter-label="t('TXT_CODE_759fb403')"
                 :placeholder="t('TXT_CODE_ce132192')"
-                @search="handleQueryInstance"
+                :live="false"
+                @search="searchInstances"
               />
             </div>
           </template>
@@ -758,14 +815,17 @@ onMounted(async () => {
       </a-col>
       <a-col :span="24">
         <BetweenMenus>
-          <template v-if="instances || isGlobalDaemonMode" #left>
-            <div v-if="multipleMode && !isGlobalDaemonMode" class="instance-list-actions">
+          <template #left>
+            <div
+              v-if="multipleMode && instances && !isGlobalDaemonMode"
+              class="instance-list-actions"
+            >
               <a-button @click="exitMultipleMode">
                 {{ t("TXT_CODE_5366af54") }}
               </a-button>
 
               <a-button
-                v-if="instancesMoreInfo.length === selectedInstance.length"
+                v-if="instanceItems.length === selectedInstance.length"
                 @click="selectedInstance = []"
               >
                 {{ t("TXT_CODE_df87c46d") }}
@@ -792,25 +852,30 @@ onMounted(async () => {
                 </a-button>
               </a-dropdown>
             </div>
-            <a-button v-else-if="isGlobalDaemonMode" class="instance-list-utility" @click="handleQueryInstance">
-               {{ t("TXT_CODE_b76d94e0") }}
-             </a-button>
-             <a-dropdown v-else :trigger="['click']">
-               <a-button class="instance-list-utility">
-                 {{ t("NAV_MORE_ACTIONS") }}
-                 <DownOutlined />
-               </a-button>
-               <template #overlay>
-                 <a-menu>
-                   <a-menu-item key="refresh" @click="handleQueryInstance">
-                     {{ t("TXT_CODE_b76d94e0") }}
-                   </a-menu-item>
-                   <a-menu-item key="batch" @click="multipleMode = true">
-                     {{ t("TXT_CODE_5cb656b9") }}
-                   </a-menu-item>
-                 </a-menu>
-               </template>
-             </a-dropdown>
+            <a-button
+              v-else-if="isGlobalDaemonMode"
+              class="instance-list-utility"
+              :loading="isLoading"
+              @click="refreshInstances"
+            >
+              {{ t("TXT_CODE_b76d94e0") }}
+            </a-button>
+            <a-dropdown v-else :trigger="['click']">
+              <a-button class="instance-list-utility" :loading="isLoading">
+                {{ t("NAV_MORE_ACTIONS") }}
+                <DownOutlined />
+              </a-button>
+              <template #overlay>
+                <a-menu>
+                  <a-menu-item key="refresh" :disabled="isLoading" @click="refreshInstances">
+                    {{ t("TXT_CODE_b76d94e0") }}
+                  </a-menu-item>
+                  <a-menu-item v-if="instances" key="batch" @click="multipleMode = true">
+                    {{ t("TXT_CODE_5cb656b9") }}
+                  </a-menu-item>
+                </a-menu>
+              </template>
+            </a-dropdown>
           </template>
           <template v-if="multipleMode && !isGlobalDaemonMode" #center>
             <a-typography-text>
@@ -854,7 +919,7 @@ onMounted(async () => {
           </a-tag>
         </div>
       </a-col>
-      <a-col v-if="isLoading" :span="24">
+      <a-col v-if="!hasLoaded && (isLoading || isSearchPending)" :span="24">
         <div class="instance-card-grid">
           <div v-for="n in 6" :key="n" class="instance-skeleton-card">
             <div class="sk-bar sk-title" />
@@ -866,18 +931,18 @@ onMounted(async () => {
         </div>
       </a-col>
 
-      <a-col v-if="loadFailed && instancesMoreInfo?.length > 0" :span="24">
+      <a-col v-if="loadFailed && hasLoaded" :span="24">
         <a-alert type="warning" show-icon :message="t('TXT_CODE_INSTANCE_LIST_STALE')" />
       </a-col>
 
-      <a-col v-else-if="!isGlobalDaemonMode && instancesMoreInfo?.length > 0" :span="24">
+      <a-col v-if="!isGlobalDaemonMode && instanceItems.length > 0" :span="24">
         <fade-up-animation>
           <div class="instance-card-grid">
             <Shortcut
-              v-for="item in instancesMoreInfo"
+              v-for="item in instanceItems"
               :key="item.instanceUuid"
               class="instance-card"
-              :class="{ selected: multipleMode && findInstance(item) }"
+              :class="{ selected: multipleMode && selectedInstanceIds.has(item.instanceUuid) }"
               :card="card"
               :target-instance-info="item"
               :target-daemon-id="currentRemoteNode?.uuid"
@@ -888,13 +953,15 @@ onMounted(async () => {
         </fade-up-animation>
       </a-col>
 
-      <a-col v-else-if="isGlobalDaemonMode" :span="24">
+      <a-col
+        v-else-if="isGlobalDaemonMode && (hasLoaded || (!isLoading && !isSearchPending))"
+        :span="24"
+      >
         <fade-up-animation>
           <a-table
             :data-source="tableTreeData"
             :columns="instanceTableColumns"
             :pagination="false"
-            :loading="isLoading"
             size="small"
             row-key="key"
             :default-expand-all-rows="true"
@@ -942,13 +1009,15 @@ onMounted(async () => {
 
             <template #bodyCell="{ column, record }">
               <template v-if="record.isLoadMore">
-                <div
+                <a-button
                   v-if="column.key === 'name'"
-                  style="text-align: center; cursor: pointer; color: var(--color-blue-6)"
+                  type="link"
+                  :disabled="!canLoadMore"
+                  :loading="loadingMore.has(record.daemonId)"
                   @click="loadMoreInstances(record.daemonId)"
                 >
                   {{ t("TXT_CODE_101ef36f") }}
-                </div>
+                </a-button>
               </template>
               <InstanceLine
                 v-else
@@ -956,10 +1025,7 @@ onMounted(async () => {
                 :record="record"
                 :target-instance-info="record.inst"
                 :target-daemon-id="record.daemonId"
-                @refresh-list="
-                  (daemonId: string, instanceId: string) =>
-                    initInstancesData(false, daemonId, instanceId)
-                "
+                @refresh-list="refreshInstanceRow"
               ></InstanceLine>
             </template>
           </a-table>
@@ -967,7 +1033,7 @@ onMounted(async () => {
       </a-col>
 
       <a-col
-        v-else-if="instancesMoreInfo?.length === 0"
+        v-else-if="!isGlobalDaemonMode && (hasLoaded || (!isLoading && !isSearchPending))"
         :span="24"
         class="flex align-center justify-center h-100 w-100 flex-col"
         style="position: relative"

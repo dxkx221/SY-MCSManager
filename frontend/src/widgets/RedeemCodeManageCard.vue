@@ -58,6 +58,7 @@ const pageSize = 20;
 const page = ref(1);
 const total = ref(0);
 const manageLoading = ref(false);
+const exporting = ref<string>();
 let manageRequest = 0;
 
 const codeColumns = [
@@ -109,12 +110,17 @@ async function loadManagement() {
   }
 }
 
-watch([manageOpen, manageTab, managePlanId, page], () => {
+watch([manageOpen, manageTab, managePlanId, page], ([open, tab, planId], [wasOpen, lastTab, lastPlanId]) => {
   selected.value = [];
-  codes.value = [];
-  batches.value = [];
-  if (manageOpen.value) void loadManagement();
-  else ++manageRequest;
+  if (!open || !wasOpen || tab !== lastTab || planId !== lastPlanId) {
+    codes.value = [];
+    batches.value = [];
+  }
+  if (open) void loadManagement();
+  else {
+    ++manageRequest;
+    manageLoading.value = false;
+  }
 });
 
 function openManage(plan?: RedeemPlanItem, tab: ManageTab = "codes") {
@@ -150,11 +156,15 @@ function removeCodes() {
 }
 
 async function exportUnused(batch?: RedeemBatchItem) {
+  if (exporting.value !== undefined) return;
+  exporting.value = batch?.id ?? "";
   try {
     if (batch) await exportRedeemBatch(batch);
     else await exportRedeemCodes(managePlanId.value);
   } catch (error) {
     reportErrorMsg(error);
+  } finally {
+    exporting.value = undefined;
   }
 }
 
@@ -276,7 +286,7 @@ async function submitCodes() {
         class="redeem-plan-filter"
         @change="page = 1"
       />
-      <a-button @click="exportUnused()">
+      <a-button :loading="exporting === ''" :disabled="Boolean(exporting)" @click="exportUnused()">
         <template #icon><DownloadOutlined /></template>
         {{ t("REDEEM_ADMIN_EXPORT_UNUSED") }}
       </a-button>
@@ -328,7 +338,11 @@ async function submitCodes() {
           <template #bodyCell="{ column, record }">
             <template v-if="column.key === 'createdAt'">{{ new Date(record.createdAt).toLocaleString() }}</template>
             <a-space v-else-if="column.key === 'actions'" wrap>
-              <a-button :disabled="!record.unusedCount" @click="exportUnused(record as RedeemBatchItem)">
+              <a-button
+                :loading="exporting === record.id"
+                :disabled="!record.unusedCount || (exporting !== undefined && exporting !== record.id)"
+                @click="exportUnused(record as RedeemBatchItem)"
+              >
                 {{ t("REDEEM_ADMIN_EXPORT_BATCH") }}
               </a-button>
               <a-button
@@ -362,7 +376,11 @@ async function submitCodes() {
       <div class="redeem-toolbar">
         <strong>{{ t("TXT_CODE_REDEEM_ADMIN_GENERATED", { count: generated.codes.length }) }}</strong>
         <a-button @click="toCopy(generated.codes.join('\n'))">{{ t("REDEEM_ADMIN_COPY_ALL") }}</a-button>
-        <a-button @click="exportUnused(generated.batch)">{{ t("REDEEM_ADMIN_EXPORT_BATCH") }}</a-button>
+        <a-button
+          :loading="exporting === generated.batch.id"
+          :disabled="exporting !== undefined && exporting !== generated.batch.id"
+          @click="exportUnused(generated.batch)"
+        >{{ t("REDEEM_ADMIN_EXPORT_BATCH") }}</a-button>
       </div>
       <div class="redeem-results">
         <a-typography-text v-for="code in generated.codes" :key="code" copyable>{{ code }}</a-typography-text>

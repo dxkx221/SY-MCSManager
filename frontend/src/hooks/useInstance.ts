@@ -76,19 +76,22 @@ export interface InstanceMoreDetail extends InstanceDetail {
   };
 }
 
-export function useInstanceMoreDetail(info: InstanceMoreDetail): InstanceMoreDetail {
-  const { statusText, isRunning, isStopped, instanceTypeText } = useInstanceInfo({
-    instanceInfo: ref(info)
-  });
+const getInstanceTypeText = (info?: InstanceDetail) =>
+  INSTANCE_TYPE_TRANSLATION[String(info?.config?.type)] || t("TXT_CODE_da7a0328");
 
-  info.moreInfo = {
-    statusText: statusText.value,
-    isRunning: isRunning.value,
-    isStopped: isStopped.value,
-    instanceTypeText: instanceTypeText.value
+const getInstanceStatusText = (info?: InstanceDetail) =>
+  String(INSTANCE_STATUS[info?.status ?? -1]) || t("TXT_CODE_c8333afa");
+
+export function withInstanceMoreDetail(info: InstanceDetail): InstanceMoreDetail {
+  return {
+    ...info,
+    moreInfo: {
+      statusText: getInstanceStatusText(info),
+      isRunning: info.status === INSTANCE_STATUS_CODE.RUNNING,
+      isStopped: info.status === INSTANCE_STATUS_CODE.STOPPED,
+      instanceTypeText: getInstanceTypeText(info)
+    }
   };
-
-  return info;
 }
 
 export function useInstanceInfo(params: Params) {
@@ -109,14 +112,8 @@ export function useInstanceInfo(params: Params) {
     return state.value?.config.nickname === GLOBAL_INSTANCE_NAME;
   });
 
-  const instanceTypeText = computed(() => {
-    return (
-      INSTANCE_TYPE_TRANSLATION[String(finalState?.value?.config.type)] || t("TXT_CODE_da7a0328")
-    );
-  });
-  const statusText = computed(
-    () => String(INSTANCE_STATUS[finalState.value?.status ?? -1]) || t("TXT_CODE_c8333afa")
-  );
+  const instanceTypeText = computed(() => getInstanceTypeText(finalState.value));
+  const statusText = computed(() => getInstanceStatusText(finalState.value));
 
   onMounted(async () => {
     if (instanceId && daemonId) {

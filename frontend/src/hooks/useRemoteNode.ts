@@ -1,11 +1,11 @@
-import { useOverviewInfo, type ComputedNodeInfo } from "@/hooks/useOverviewInfo";
+import { useOverviewInfo } from "@/hooks/useOverviewInfo";
 import {
   addNode as addNodeApi,
   connectNode,
   deleteNode as deleteNodeApi,
   editNode as editNodeApi
 } from "@/services/apis";
-import { computed, ref } from "vue";
+import { computed, getCurrentInstance, ref, watch } from "vue";
 
 export interface RemoteNodeDetail {
   ip: string;
@@ -31,40 +31,43 @@ export function useRemoteNode() {
     pageSize: 8,
     total: 0
   });
-  const ALL = "all";
-  const currentStatus = ref<any>(ALL);
+  const currentStatus = ref<"all" | boolean>("all");
   const { state, refresh } = useOverviewInfo();
   const refreshLoading = ref(false);
 
-  const filterByName = (node: ComputedNodeInfo) => {
-    return operationForm.value.name !== ""
-      ? node.remarks.toLowerCase().includes(operationForm.value.name.toLowerCase())
-      : true;
-  };
+  const filteredNodes = computed(() => {
+    const nodes = state.value?.remote ?? [];
+    const name = operationForm.value.name.toLowerCase();
+    const status = currentStatus.value;
+    if (status === "all" && !name) return nodes;
+
+    return nodes.filter(
+      (node) =>
+        (status === "all" || node.available === status) &&
+        (!name || node.remarks.toLowerCase().includes(name))
+    );
+  });
+
+  if (getCurrentInstance()) {
+    watch(
+      [
+        () => filteredNodes.value.length,
+        () => operationForm.value.pageSize,
+        () => operationForm.value.current
+      ],
+      ([total, pageSize, current]) => {
+        operationForm.value.total = total;
+        const lastPage = Math.max(1, Math.ceil(total / pageSize));
+        operationForm.value.current = Math.min(current, lastPage);
+      },
+      { immediate: true }
+    );
+  }
 
   const remoteNodes = computed(() => {
-    const nodeList = state.value?.remote;
-
-    const filteredNodes =
-      nodeList?.filter(
-        (node) =>
-          (currentStatus.value === ALL || node.available === currentStatus.value) &&
-          filterByName(node)
-      ) || [];
-
-    operationForm.value.total = filteredNodes.length || 0;
-
-    const startIndex = (operationForm.value.current - 1) * operationForm.value.pageSize;
-    const endIndex = startIndex + operationForm.value.pageSize;
-
-    const sliceFilteredNodes = filteredNodes.slice(startIndex, endIndex);
-
-    if (sliceFilteredNodes.length === 0 && operationForm.value.current > 1) {
-      operationForm.value.current -= 1;
-      refresh();
-    }
-
-    return sliceFilteredNodes;
+    const { current, pageSize } = operationForm.value;
+    const startIndex = (current - 1) * pageSize;
+    return filteredNodes.value.slice(startIndex, startIndex + pageSize);
   });
 
   const addNode = async (data: any) => {

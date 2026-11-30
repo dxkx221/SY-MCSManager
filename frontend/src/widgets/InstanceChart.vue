@@ -4,7 +4,6 @@ import { useOverviewChart } from "../hooks/useOverviewChart";
 import { getRandomId } from "@/tools/randId";
 import { watch } from "vue";
 import { useOverviewInfo } from "@/hooks/useOverviewInfo";
-import type { JsonData } from "../types/index";
 
 defineProps<{
   card: LayoutCard;
@@ -15,27 +14,22 @@ const { state } = useOverviewInfo();
 
 const chart = useOverviewChart(domId);
 
-watch(state, () => {
-  const source = state.value?.chart.request;
-  if (!source || !chart) return;
-  const MAX_TIME = source.length - 1;
-  for (const key in source) {
-    const v = source[key] as JsonData;
-    v.time = `${MAX_TIME - Number(key) * 1}s`;
-  }
+watch(state, (overview) => {
+  const samples = overview?.chart.request ?? [];
+  const source = samples.map(({ runningInstance }, index) => ({
+    runningInstance,
+    time: `${samples.length - 1 - index}s`
+  }));
   chart.setOption({
     yAxis: {
-      max:
-        !state.value?.totalInstance || state.value?.totalInstance <= 1
-          ? 1
-          : state.value?.totalInstance
+      max: Math.max(1, overview?.totalInstance ?? 0)
     },
     dataset: {
       dimensions: ["time", "runningInstance"],
       source
     }
   });
-});
+}, { immediate: true });
 </script>
 
 <template>

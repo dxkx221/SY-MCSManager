@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, h } from "vue";
+import { ref, computed, onMounted, onBeforeUnmount, watch, h } from "vue";
 import { t } from "@/lang/i18n";
 import { message, Modal, type FormInstance } from "ant-design-vue";
-import { DownOutlined, UserOutlined, SearchOutlined } from "@ant-design/icons-vue";
+import { DownOutlined, UserOutlined } from "@ant-design/icons-vue";
 import type { Rule } from "ant-design-vue/es/form";
 import CardPanel from "@/components/CardPanel.vue";
 import BetweenMenus from "@/components/BetweenMenus.vue";
@@ -30,13 +30,13 @@ import { PASSWORD_REGEX } from "../tools/validator";
 import { PERMISSION_MAP } from "@/config/const";
 import { reportErrorMsg } from "@/tools/validator";
 import cloneDeep from "lodash/cloneDeep";
-import throttle from "lodash/throttle";
+import debounce from "lodash/debounce";
 
 defineProps<{
   card: LayoutCard;
 }>();
 
-interface dataType {
+interface UserPage {
   total: number;
   pageSize: number;
   page: number;
@@ -44,7 +44,8 @@ interface dataType {
   data: BaseUserInfo[];
 }
 
-const { execute, isLoading: getUserInfoLoading } = getUserInfo();
+const getUserInfoLoading = ref(false);
+const isSearchPending = ref(false);
 const { toPage } = useAppRouters();
 const { isPhone } = useScreen();
 const { state: appState } = useAppStateStore();
@@ -120,9 +121,9 @@ const columns = computed(() => {
   ]);
 });
 
-const total = ref(0);
-const data = ref<dataType>();
-const dataSource = computed(() => data?.value?.data);
+const data = ref<UserPage>();
+const total = computed(() => data.value?.total ?? 0);
+const dataSource = computed(() => data.value?.data);
 const selectedUsers = ref<string[]>([]);
 const currentRole = ref("");
 
@@ -235,26 +236,47 @@ const handleTableChange = (e: { current: number; pageSize: number }) => {
   fetchData();
 };
 
+let latestRequest = 0;
+let disposed = false;
+
 const fetchData = async () => {
-  if (operationForm.value.currentPage < 1) {
-    operationForm.value.currentPage = 1;
+  if (disposed) return;
+  fetchAfterInput.cancel();
+  const request = ++latestRequest;
+  if (isSearchPending.value) operationForm.value.currentPage = 1;
+  isSearchPending.value = false;
+  operationForm.value.currentPage = Math.max(1, operationForm.value.currentPage);
+  getUserInfoLoading.value = true;
+  try {
+    const result = await getUserInfo().execute({
+      params: {
+        userName: operationForm.value.name,
+        page: operationForm.value.currentPage,
+        page_size: operationForm.value.pageSize,
+        role: currentRole.value
+      }
+    });
+    if (request === latestRequest && result.value) data.value = result.value;
+  } catch (error) {
+    if (request === latestRequest) reportErrorMsg(error);
+  } finally {
+    if (request === latestRequest) getUserInfoLoading.value = false;
   }
-  data.value?.pageSize && (data.value.pageSize = 0);
-  const res = await execute({
-    params: {
-      userName: operationForm.value.name,
-      page: operationForm.value.currentPage,
-      page_size: operationForm.value.pageSize,
-      role: currentRole.value
-    }
-  });
-  data.value = res.value;
-  total.value = res.value?.total ?? 0;
 };
 
-const reload = throttle(() => {
-  fetchData();
-}, 600);
+const fetchAfterInput = debounce(fetchData, 250);
+
+watch(
+  () => operationForm.value.name,
+  () => {
+    latestRequest++;
+    getUserInfoLoading.value = false;
+    isSearchPending.value = true;
+    operationForm.value.currentPage = 1;
+    fetchAfterInput();
+  },
+  { flush: "sync" }
+);
 
 const deleteUser = async (userList: string[]) => {
   try {
@@ -425,13 +447,17 @@ const handleEditUser = (user: BaseUserInfo) => {
   userDialog.value.show();
 };
 
-const search = throttle(async () => {
+const search = () => {
   operationForm.value.currentPage = 1;
-  await fetchData();
-}, 600);
+  return fetchData();
+};
 
-onMounted(async () => {
-  fetchData();
+onMounted(fetchData);
+
+onBeforeUnmount(() => {
+  disposed = true;
+  fetchAfterInput.cancel();
+  latestRequest++;
 });
 </script>
 
@@ -562,7 +588,7 @@ onMounted(async () => {
                 </a-button>
                 <template #overlay>
                   <a-menu>
-                    <a-menu-item key="refresh" @click="reload">
+                    <a-menu-item key="refresh" :disabled="getUserInfoLoading" @click="fetchData()">
                       {{ t("TXT_CODE_b76d94e0") }}
                     </a-menu-item>
                     <a-menu-item key="import" @click="importFileInput?.click()">
@@ -593,7 +619,8 @@ onMounted(async () => {
                 :filter-options="roleFilterOptions"
                 :filter-label="t('TXT_CODE_511aea70')"
                 :placeholder="t('TXT_CODE_2471b9c')"
-                @search="search()"
+                :live="false"
+                @search="search"
               />
             </div>
           </template>
@@ -602,7 +629,7 @@ onMounted(async () => {
       <a-col :span="24">
         <CardPanel style="height: 100%">
           <template #body>
-            <a-spin :spinning="data && data.pageSize == 0">
+            <a-spin :spinning="!data && (getUserInfoLoading || isSearchPending)" :delay="150">
               <a-table
                 :row-selection="{
                   selectedRowKeys: selectedUsers,

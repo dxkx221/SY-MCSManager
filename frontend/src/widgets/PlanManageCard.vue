@@ -95,28 +95,36 @@ const planColumns = [
   { title: "操作", key: "actions" }
 ];
 
+let plansRequest = 0;
 const loadData = async () => {
+  const request = ++plansRequest;
   plansLoading.value = true;
   try {
     const planRes = await listRedeemPlans().execute({ forceRequest: true });
-    plans.value = planRes.value ?? [];
+    if (request === plansRequest) plans.value = planRes.value ?? [];
   } catch (err: any) {
-    plans.value = [];
-    reportErrorMsg(err);
+    if (request === plansRequest) reportErrorMsg(err);
   } finally {
-    plansLoading.value = false;
+    if (request === plansRequest) plansLoading.value = false;
   }
+};
 
+async function loadPlanNodes() {
   try {
     const nodeRes = await remoteNodeList().execute();
     planNodes.value = nodeRes.value ?? [];
   } catch {
-    // 节点列表只影响套餐编辑时选择节点，不应拖空服务器上的全局套餐列表。
-    planNodes.value = [];
+    // A node request failure must not replace a usable list or hide the plans.
   }
-};
+}
+
+function openCodeManagement() {
+  void loadPlanNodes();
+  redeemManager.value?.openManage();
+}
 
 const openNewPlan = () => {
+  void loadPlanNodes();
   activePlanGroup.value = "basic";
   editingPlan.value = null;
   planForm.value = { ...defaultPlanForm() };
@@ -124,6 +132,7 @@ const openNewPlan = () => {
 };
 
 const openEditPlan = (plan: RedeemPlanItem) => {
+  void loadPlanNodes();
   activePlanGroup.value = "basic";
   editingPlan.value = plan;
   planForm.value = {
@@ -334,7 +343,10 @@ const handleDeletePlan = async (id: string) => {
 onMounted(() => {
   void loadData();
   const initialTab = props.initialRedeemTab;
-  if (initialTab) redeemManager.value?.openManage(undefined, initialTab);
+  if (initialTab) {
+    void loadPlanNodes();
+    redeemManager.value?.openManage(undefined, initialTab);
+  }
 });
 </script>
 
@@ -344,7 +356,7 @@ onMounted(() => {
     <template #body>
       <div class="plan-manage-card">
         <div class="plan-toolbar">
-          <a-button @click="redeemManager?.openManage()">
+          <a-button @click="openCodeManagement">
             {{ t("REDEEM_ADMIN_ALL_CODES") }}
           </a-button>
           <a-button type="primary" @click="openNewPlan">

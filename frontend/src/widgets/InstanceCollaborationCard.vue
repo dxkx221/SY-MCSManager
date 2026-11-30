@@ -25,7 +25,7 @@ import type { UserInstance } from "@/types/user";
 import { BellOutlined, CheckCircleOutlined, DeleteOutlined, LoginOutlined, ReloadOutlined, TeamOutlined } from "@ant-design/icons-vue";
 import { message, Modal } from "ant-design-vue";
 import dayjs, { type Dayjs } from "dayjs";
-import { computed, h, onMounted, ref, watch } from "vue";
+import { computed, h, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 
 defineProps<{ card: LayoutCard }>();
@@ -44,6 +44,8 @@ const rolePresets = ref<RolePresetItem[]>([]);
 const showInvite = ref(false);
 const inviteForm = ref({ userName: "", instanceKey: "", role: "viewer", permissions: [] as string[], expiresAt: undefined as Dayjs | undefined });
 const checkingUser = ref(false);
+const sendingInvite = ref(false);
+const pendingInvites = reactive(new Map<string, boolean>());
 const matchedUser = ref<{ uuid: string; userName: string }>();
 
 /** 权限项的中文名，用于自定义权限时的勾选面板。 */
@@ -78,7 +80,10 @@ const roleOptions = computed(() =>
     label: item.label
   }))
 );
-const selectedInstance = computed(() => instances.value.find((item) => `${item.daemonId}:${item.instanceUuid}` === inviteForm.value.instanceKey));
+const instancesByKey = computed(() => new Map(
+  instances.value.map((item) => [`${item.daemonId}:${item.instanceUuid}`, item])
+));
+const selectedInstance = computed(() => instancesByKey.value.get(inviteForm.value.instanceKey));
 const ownedInstances = computed(() => instances.value.filter((item) => !item.collaborationOwnerUuid));
 const receivedInvites = computed(() => invites.value.filter((item) => item.targetUuid === state.userInfo?.uuid));
 const sentInvites = computed(() => invites.value.filter((item) => item.ownerUuid === state.userInfo?.uuid));
@@ -90,37 +95,62 @@ const sharedOwnerCount = computed(() => new Set(sharedMembers.value.map((item) =
 
 watch(viewMode, (mode) => { activeTab.value = mode === "inbox" ? "invites" : mode; }, { immediate: true });
 
+let loadVersion = 0;
+
 async function loadAll() {
+  const version = ++loadVersion;
   loading.value = true;
   const mode = viewMode.value;
+  function apply<T>(request: Promise<{ value: T | undefined }>, update: (value: T) => void) {
+    return request.then(({ value }) => {
+      if (version === loadVersion && value !== undefined) update(value);
+    });
+  }
   try {
-    const [me, members, inviteList, noticeList, catalog] = await Promise.all([
-      userInfoApi().execute({ params: { advanced: true }, forceRequest: true }),
-      mode !== "inbox" ? listInstanceMembers().execute({ forceRequest: true }) : undefined,
-      mode !== "shared" ? listCollaborationInvites().execute({ forceRequest: true }) : undefined,
-      mode === "inbox" ? listCollaborationNotifications().execute({ forceRequest: true }) : undefined,
-      mode === "members" ? getCollaborationCatalog().execute({ forceRequest: true }) : undefined
-    ]);
-    instances.value = me.value?.instances || [];
-    ownedMembers.value = members?.value?.owned || [];
-    sharedMembers.value = members?.value?.shared || [];
-    invites.value = inviteList?.value || [];
-    notifications.value = noticeList?.value || [];
-    rolePermissions.value = catalog?.value?.instanceRoles || {};
-    permissionCatalog.value = catalog?.value?.instancePermissions || [];
-    rolePresets.value = catalog?.value?.rolePresets || [];
-  } catch (error: any) { reportErrorMsg(error); }
-  finally { loading.value = false; }
+    const tasks = [apply(userInfoApi().execute({ params: { advanced: true }, forceRequest: true }), (me) => {
+      instances.value = me?.instances || [];
+    })];
+    if (mode !== "inbox") {
+      tasks.push(apply(listInstanceMembers().execute({ forceRequest: true }), (members) => {
+        ownedMembers.value = members.owned || [];
+        sharedMembers.value = members.shared || [];
+      }));
+    }
+    if (mode !== "shared") {
+      tasks.push(apply(listCollaborationInvites().execute({ forceRequest: true }), (data) => {
+        invites.value = data;
+      }));
+    }
+    if (mode === "inbox") {
+      tasks.push(apply(listCollaborationNotifications().execute({ forceRequest: true }), (data) => {
+        notifications.value = data;
+      }));
+    }
+    if (mode === "members") {
+      tasks.push(apply(getCollaborationCatalog().execute({ forceRequest: true }), (catalog) => {
+        rolePermissions.value = catalog.instanceRoles || {};
+        permissionCatalog.value = catalog.instancePermissions || [];
+        rolePresets.value = catalog.rolePresets || [];
+      }));
+    }
+    const results = await Promise.allSettled(tasks);
+    const failed = results.find((result) => result.status === "rejected");
+    if (version === loadVersion && failed?.status === "rejected") reportErrorMsg(failed.reason);
+  } finally {
+    if (version === loadVersion) loading.value = false;
+  }
 }
 
 async function sendInvite() {
+  if (sendingInvite.value) return;
   const instance = selectedInstance.value;
   if (!instance || !inviteForm.value.userName.trim()) return message.warning(t("COLLAB_COMPLETE_INVITE"));
-  if (!matchedUser.value || matchedUser.value.userName !== inviteForm.value.userName.trim()) {
-    const valid = await verifyInviteUser();
-    if (!valid) return;
-  }
+  sendingInvite.value = true;
   try {
+    if (!matchedUser.value || matchedUser.value.userName !== inviteForm.value.userName.trim()) {
+      const valid = await verifyInviteUser();
+      if (!valid) return;
+    }
     const role = inviteForm.value.role;
     const permissions = role === "custom" ? inviteForm.value.permissions : rolePermissions.value[role] || [];
     if (role === "custom" && !permissions.length) return message.warning("自定义权限至少选择一项");
@@ -134,15 +164,18 @@ async function sendInvite() {
     matchedUser.value = undefined;
     await loadAll();
   } catch (error: any) { reportErrorMsg(error); }
+  finally { sendingInvite.value = false; }
 }
 
 async function verifyInviteUser() {
+  if (checkingUser.value) return false;
   const username = inviteForm.value.userName.trim();
   matchedUser.value = undefined;
   if (!username) return false;
   checkingUser.value = true;
   try {
     const result = await queryUsername().execute({ params: { username }, forceRequest: true });
+    if (username !== inviteForm.value.userName.trim()) return false;
     if (!result.value?.uuid || !result.value.userName) {
       message.warning(t("COLLAB_INVITE_USER_NOT_FOUND"));
       return false;
@@ -170,19 +203,20 @@ function openSharedInstance(item: InstanceMemberItem) {
 }
 
 function sharedInstanceName(item: InstanceMemberItem) {
-  const instance = instances.value.find(
-    (instance) => instance.daemonId === item.daemonId && instance.instanceUuid === item.instanceUuid
-  );
+  const instance = instancesByKey.value.get(`${item.daemonId}:${item.instanceUuid}`);
   return instance?.nickname || item.instanceName || item.instanceUuid;
 }
 
 function inviteInstanceName(item: CollaborationInviteItem) {
-  return instances.value.find((instance) => instance.daemonId === item.daemonId && instance.instanceUuid === item.instanceUuid)?.nickname || item.instanceUuid;
+  return instancesByKey.value.get(`${item.daemonId}:${item.instanceUuid}`)?.nickname || item.instanceUuid;
 }
 
 async function handleInvite(item: CollaborationInviteItem, accept: boolean) {
+  if (pendingInvites.has(item.id)) return;
+  pendingInvites.set(item.id, accept);
   try { await handleCollaborationInvite(item.id)().execute({ data: { accept } }); await loadAll(); }
   catch (error: any) { reportErrorMsg(error); }
+  finally { pendingInvites.delete(item.id); }
 }
 
 async function changeMember(item: InstanceMemberItem, role: string) {
@@ -255,6 +289,7 @@ async function readNotice(item: NotificationItem) {
 }
 
 onMounted(loadAll);
+onBeforeUnmount(() => { ++loadVersion; });
 </script>
 
 <template>
@@ -331,7 +366,36 @@ onMounted(loadAll);
         <a-tabs v-else v-model:active-key="activeTab" class="workspace-tabs">
           <a-tab-pane key="invites" :tab="t('COLLAB_INVITATIONS')">
             <div class="invite-columns">
-              <div><div class="section-title"><h3>{{ t("COLLAB_RECEIVED") }}</h3></div><article v-for="item in receivedInvites" :key="item.id" class="surface invite-row"><div><strong>{{ inviteInstanceName(item) }}</strong><span>{{ t("COLLAB_INVITED_BY", { name: item.ownerName || item.ownerUuid }) }} · {{ roleLabel(item.role) }}</span></div><div><a-tag>{{ t(`COLLAB_INVITE_STATUS_${item.status.toUpperCase()}`) }}</a-tag><a-space v-if="item.status === 'pending'"><a-button type="primary" @click="handleInvite(item, true)">{{ t("COLLAB_ACCEPT") }}</a-button><a-button @click="handleInvite(item, false)">{{ t("COLLAB_REJECT") }}</a-button></a-space><a-button v-else-if="item.status === 'approved'" type="link" @click="openSharedInstance(item)">{{ t("COLLAB_OPEN_INSTANCE") }}</a-button></div></article><a-empty v-if="!receivedInvites.length" :description="t('COLLAB_NO_INVITES')" /></div>
+              <div>
+                <div class="section-title"><h3>{{ t("COLLAB_RECEIVED") }}</h3></div>
+                <article v-for="item in receivedInvites" :key="item.id" class="surface invite-row">
+                  <div>
+                    <strong>{{ inviteInstanceName(item) }}</strong>
+                    <span>{{ t("COLLAB_INVITED_BY", { name: item.ownerName || item.ownerUuid }) }} · {{ roleLabel(item.role) }}</span>
+                  </div>
+                  <div>
+                    <a-tag>{{ t(`COLLAB_INVITE_STATUS_${item.status.toUpperCase()}`) }}</a-tag>
+                    <a-space v-if="item.status === 'pending'">
+                      <a-button
+                        type="primary"
+                        :loading="pendingInvites.get(item.id) === true"
+                        :disabled="pendingInvites.get(item.id) === false"
+                        @click="handleInvite(item, true)"
+                      >{{ t("COLLAB_ACCEPT") }}</a-button>
+                      <a-button
+                        :loading="pendingInvites.get(item.id) === false"
+                        :disabled="pendingInvites.get(item.id) === true"
+                        @click="handleInvite(item, false)"
+                      >{{ t("COLLAB_REJECT") }}</a-button>
+                    </a-space>
+                    <a-button v-else-if="item.status === 'approved'" type="link" @click="openSharedInstance(item)">
+                      {{ t("COLLAB_OPEN_INSTANCE") }}
+                    </a-button>
+                  </div>
+                </article>
+                <a-skeleton v-if="loading && !receivedInvites.length" active :title="false" :paragraph="{ rows: 1 }" />
+                <a-empty v-else-if="!receivedInvites.length" :description="t('COLLAB_NO_INVITES')" />
+              </div>
               <div><div class="section-title"><h3>{{ t("COLLAB_SENT") }}</h3></div><article v-for="item in sentInvites" :key="item.id" class="surface invite-row"><div><strong>{{ item.targetUserName }}</strong><span>{{ inviteInstanceName(item) }} · {{ roleLabel(item.role) }}</span></div><a-tag>{{ t(`COLLAB_INVITE_STATUS_${item.status.toUpperCase()}`) }}</a-tag></article><a-empty v-if="!sentInvites.length" :description="t('COLLAB_NO_SENT_INVITES')" /></div>
             </div>
           </a-tab-pane>
@@ -340,7 +404,17 @@ onMounted(loadAll);
         </a-tabs>
       </section>
 
-      <a-modal v-model:open="showInvite" :title="t('COLLAB_INVITE_MEMBER')" :ok-text="t('COLLAB_SEND_INVITE')" @ok="sendInvite">
+      <a-modal
+        v-model:open="showInvite"
+        :title="t('COLLAB_INVITE_MEMBER')"
+        :ok-text="t('COLLAB_SEND_INVITE')"
+        :confirm-loading="sendingInvite"
+        :mask-closable="!sendingInvite"
+        :keyboard="!sendingInvite"
+        :closable="!sendingInvite"
+        :cancel-button-props="{ disabled: sendingInvite }"
+        @ok="sendInvite"
+      >
         <a-form layout="vertical"><a-alert class="invite-help" type="info" show-icon :message="t('COLLAB_INVITE_FORM_HINT')"/><a-form-item :label="t('COLLAB_INSTANCE')" required><a-select v-model:value="inviteForm.instanceKey" :placeholder="t('COLLAB_SELECT_INSTANCE')" :options="ownedInstances.map(item => ({ value: `${item.daemonId}:${item.instanceUuid}`, label: item.nickname || item.instanceUuid }))" /></a-form-item><a-form-item :label="t('COLLAB_USERNAME')" required><a-input-search v-model:value="inviteForm.userName" :loading="checkingUser" :placeholder="t('COLLAB_USERNAME_EXACT_HINT')" :enter-button="t('COLLAB_VERIFY_USER')" @input="clearMatchedUser" @search="verifyInviteUser" /></a-form-item><a-alert v-if="matchedUser" class="matched-user" type="success" show-icon :icon="h(CheckCircleOutlined)" :message="t('COLLAB_USER_MATCHED', { name: matchedUser.userName })"/><a-form-item :label="t('COLLAB_ROLE')"><a-select v-model:value="inviteForm.role" :options="roleOptions" /></a-form-item><a-form-item :label="t('COLLAB_ACCESS_EXPIRY')"><a-date-picker v-model:value="inviteForm.expiresAt" show-time class="full" :disabled-date="(date: Dayjs) => date.isBefore(dayjs(), 'day')" /></a-form-item><a-form-item v-if="inviteForm.role === 'custom'" label="自定义权限"><a-checkbox-group v-model:value="inviteForm.permissions" :options="allPermissions.map(permission => ({ value: permission, label: permissionLabel(permission) }))" /></a-form-item><a-alert v-else type="info" show-icon :message="`该角色包含 ${rolePermissions[inviteForm.role]?.length || 0} 项权限`" /></a-form>
       </a-modal>
     </template>

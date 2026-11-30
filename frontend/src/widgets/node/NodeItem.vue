@@ -43,10 +43,9 @@ const itemDaemonId = ref<string>();
 const specifiedDaemonVersion = computed(() => AllDaemonData.value?.specifiedDaemonVersion);
 
 const remoteNode = computed(() => {
-  const myDaemon = AllDaemonData.value?.remote.find((node) => {
-    return node.uuid === itemDaemonId.value;
-  });
-  return myDaemon ?? props.item;
+  const daemonId = itemDaemonId.value;
+  if (!daemonId) return props.item;
+  return AllDaemonData.value?.remote.find((node) => node.uuid === daemonId) ?? props.item;
 });
 
 if (props.card) {
