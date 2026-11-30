@@ -22,6 +22,8 @@ const nodeOptions = computed(() => props.nodes.map((node) => {
   const name = node.remarks || node.ip;
   return { label: name ? `${name} (${node.uuid})` : node.uuid, value: node.uuid };
 }));
+const asText = (value: unknown): string => (typeof value === "string" ? value : "");
+
 const imageOptions = ref<{ value: string }[]>([]);
 const imagesLoading = ref(false);
 const { networkModes, networkModesLoading, loadNetworkModes } = useDockerNetworkModes();
@@ -74,7 +76,7 @@ watch(() => props.daemonId.trim(), (daemonId, _previous, onCleanup) => {
           :aria-label="t('REDEEM_ADMIN_NODE')"
           :filter-option="false"
           allow-clear
-          @update:value="emit('update:daemonId', $event ?? '')"
+          @update:value="emit('update:daemonId', asText($event))"
         />
       </a-form-item>
     </a-col>
@@ -87,7 +89,7 @@ watch(() => props.daemonId.trim(), (daemonId, _previous, onCleanup) => {
           :aria-label="t('REDEEM_ADMIN_IMAGE')"
           :filter-option="false"
           allow-clear
-          @update:value="emit('update:image', $event ?? '')"
+          @update:value="emit('update:image', asText($event))"
         />
         <a-typography-text v-if="imagesLoading" type="secondary" role="status">
           {{ t("REDEEM_DOCKER_LOADING_IMAGES") }}
@@ -104,7 +106,7 @@ watch(() => props.daemonId.trim(), (daemonId, _previous, onCleanup) => {
       :aria-label="t('PLAN_NETWORK_MODE')"
       :filter-option="false"
       allow-clear
-      @update:value="emit('update:networkMode', $event ?? '')"
+      @update:value="emit('update:networkMode', asText($event))"
     />
     <a-typography-text type="secondary" role="status">
       {{ t(networkModesLoading ? 'REDEEM_DOCKER_LOADING_NETWORKS' : 'PLAN_NETWORK_MODE_HINT') }}
