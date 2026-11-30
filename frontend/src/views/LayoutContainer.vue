@@ -74,7 +74,7 @@ const getAdaptiveSpan = (width: number, breakpoint: "md" | "lg" | "xl" | "xxl") 
     <a-row
       v-if="currentLayoutConfig.length > 1"
       :class="{ 'row-order-mode': containerState.isDesignMode }"
-      :gutter="[24, 24]"
+      :gutter="[{ xs: 12, md: 16, xl: 24 }, { xs: 12, md: 16, xl: 24 }]"
     >
       <a-col
         v-for="card in computedLayout"
@@ -123,16 +123,16 @@ const getAdaptiveSpan = (width: number, breakpoint: "md" | "lg" | "xl" | "xxl") 
 
     <div
       v-if="currentLayoutConfig.length <= 1 && currentLayoutConfig.length != 0"
-      :class="{ 'main-flex-center': !isPhone && !computedSingleSettings }"
+      :class="{ 'main-flex-center': !isPhone && currentRoutePath === '/login' }"
     >
-      <a-row :gutter="[0, 0]" :align="computedSingleSettings ? 'top' : ('center' as any)" style="width: 100%">
+      <a-row justify="center" align="top" style="width: 100%">
         <a-col
           :span="24"
           :md="computedSingleSettings ? 24 : getAdaptiveSpan(currentLayoutConfig[0].width, 'md')"
           :lg="computedSingleSettings ? 24 : getAdaptiveSpan(currentLayoutConfig[0].width, 'lg')"
           :xl="computedSingleSettings ? 24 : getAdaptiveSpan(currentLayoutConfig[0].width, 'xl')"
           :xxl="computedSingleSettings ? 24 : getAdaptiveSpan(currentLayoutConfig[0].width, 'xxl')"
-          class="layout-card-col transition-all-6"
+          class="layout-card-col"
         >
           <CardOperator v-if="containerState.isDesignMode" :card="currentLayoutConfig[0]" />
           <LayoutCardComponent
@@ -194,12 +194,6 @@ const getAdaptiveSpan = (width: number, breakpoint: "md" | "lg" | "xl" | "xxl") 
 
 .layout-card-col {
   position: relative;
-}
-.main-flex-center {
-  margin-top: 10vh;
-  height: 100%;
-  width: 100%;
-  text-align: center;
 }
 .main-layout-container {
   position: relative;

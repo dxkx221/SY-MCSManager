@@ -1,11 +1,10 @@
-import { defineAsyncComponent } from "vue";
+import { defineAsyncComponent, type Component } from "vue";
+import Loading from "@/components/Loading.vue";
 import { t } from "@/lang/i18n";
 import { getRandomId } from "@/tools/randId";
 import type { LayoutCard } from "@/types";
 import DefaultCard from "@/widgets/DefaultCard.vue";
 import EmptyCard from "@/widgets/EmptyCard.vue";
-import ImageManager from "@/widgets/imageManager/index.vue";
-import NewImage from "@/widgets/imageManager/NewImage.vue";
 import InstanceBaseInfo from "@/widgets/instance/BaseInfo.vue";
 const InstanceFileManager = defineAsyncComponent(() => import("@/widgets/instance/FileManager.vue"));
 import InstanceManagerBtns from "@/widgets/instance/ManagerBtns.vue";
@@ -16,14 +15,9 @@ import InstanceServerConfigOverview from "@/widgets/instance/ServerConfigOvervie
 import InstanceShortcut from "@/widgets/instance/Shortcut.vue";
 const Terminal = defineAsyncComponent(() => import("@/widgets/instance/Terminal.vue"));
 const InstanceChart = defineAsyncComponent(() => import("@/widgets/InstanceChart.vue"));
-import InstanceList from "@/widgets/InstanceList.vue";
 import LoginCard from "@/widgets/LoginCard.vue";
 const MarketEditor = defineAsyncComponent(() => import("@/widgets/market/editor.vue"));
-import Market from "@/widgets/market/index.vue";
 const NodeItem = defineAsyncComponent(() => import("@/widgets/node/NodeItem.vue"));
-import NodeList from "@/widgets/NodeList.vue";
-import NodeOverview from "@/widgets/NodeOverview.vue";
-import OperationLogCard from "@/widgets/OperationLogCard.vue";
 import Carousel from "@/widgets/others/Carousel.vue";
 import ClockCard from "@/widgets/others/ClockCard.vue";
 import IframeCard from "@/widgets/others/IframeCard.vue";
@@ -33,28 +27,26 @@ import MusicCard from "@/widgets/others/MusicCard.vue";
 import PluginCard from "@/widgets/others/PluginCard.vue";
 import TextCard from "@/widgets/others/TextCard.vue";
 import Page404 from "@/widgets/Page404.vue";
-import DataOverview from "@/widgets/PanelOverview.vue";
 import QuickStart from "@/widgets/QuickStart.vue";
 import RedeemCard from "@/widgets/RedeemCard.vue";
-import PlanManageCard from "@/widgets/PlanManageCard.vue";
-import MailConfigCard from "@/widgets/MailConfigCard.vue";
 const RequestChart = defineAsyncComponent(() => import("@/widgets/RequestChart.vue"));
-import Settings from "@/widgets/Settings.vue";
 import McPreset from "@/widgets/setupApp/McPreset.vue";
 import QuickStartFlow from "@/widgets/setupApp/QuickStartFlow.vue";
 import ShelvesCard from "@/widgets/ShelvesCard.vue";
 import StatusBlock from "@/widgets/StatusBlock.vue";
 import TitleCard from "@/widgets/TitleCard.vue";
 import UserAccessSettings from "@/widgets/user/AccessSettings.vue";
-import UserInstanceList from "@/widgets/UserInstanceList.vue";
-import UserList from "@/widgets/UserList.vue";
 import UserStatusBlock from "@/widgets/UserStatusBlock.vue";
-import AnnouncementCenter from "@/widgets/announcementcenter.vue";
-import InstanceCollaborationCard from "@/widgets/InstanceCollaborationCard.vue";
 
 import { NEW_CARD_TYPE } from "../types/index";
 import { LayoutCardHeight } from "./originLayoutConfig";
 import { ROLE } from "./router";
+
+function lazyCard(loader: () => Promise<{ default: Component }>) {
+  return defineAsyncComponent({ loader, loadingComponent: Loading });
+}
+
+const PlanManageCard = lazyCard(() => import("@/widgets/PlanManageCard.vue"));
 
 // Register specified Vue components for each card.
 export const LAYOUT_CARD_TYPES: { [key: string]: any } = {
@@ -62,21 +54,21 @@ export const LAYOUT_CARD_TYPES: { [key: string]: any } = {
   Page404,
   TitleCard,
   EmptyCard,
-  DataOverview,
+  DataOverview: lazyCard(() => import("@/widgets/PanelOverview.vue")),
   StatusBlock,
   QuickStart,
   RedeemCard,
   RedeemCodeManageCard: PlanManageCard,
   PlanManageCard,
-  MailConfigCard,
-  NodeOverview,
+  MailConfigCard: lazyCard(() => import("@/widgets/MailConfigCard.vue")),
+  NodeOverview: lazyCard(() => import("@/widgets/NodeOverview.vue")),
   RequestChart,
   InstanceChart,
-  InstanceList,
-  NodeList,
+  InstanceList: lazyCard(() => import("@/widgets/InstanceList.vue")),
+  NodeList: lazyCard(() => import("@/widgets/NodeList.vue")),
   NodeItem,
-  Settings,
-  UserList,
+  Settings: lazyCard(() => import("@/widgets/Settings.vue")),
+  UserList: lazyCard(() => import("@/widgets/UserList.vue")),
   Terminal,
   InstanceManagerBtns,
   InstanceBaseInfo,
@@ -93,9 +85,9 @@ export const LAYOUT_CARD_TYPES: { [key: string]: any } = {
   LinkCard,
   ClockCard,
   UserStatusBlock,
-  UserInstanceList,
-  ImageManager,
-  NewImage,
+  UserInstanceList: lazyCard(() => import("@/widgets/UserInstanceList.vue")),
+  ImageManager: lazyCard(() => import("@/widgets/imageManager/index.vue")),
+  NewImage: lazyCard(() => import("@/widgets/imageManager/NewImage.vue")),
   Schedule,
   InstanceShortcut,
   DefaultCard,
@@ -103,11 +95,11 @@ export const LAYOUT_CARD_TYPES: { [key: string]: any } = {
   PluginCard,
   MusicCard,
   ShelvesCard,
-  OperationLogCard,
-  Market,
+  OperationLogCard: lazyCard(() => import("@/widgets/OperationLogCard.vue")),
+  Market: lazyCard(() => import("@/widgets/market/index.vue")),
   MarketEditor,
-  AnnouncementCenter,
-  InstanceCollaborationCard
+  AnnouncementCenter: lazyCard(() => import("@/widgets/announcementcenter.vue")),
+  InstanceCollaborationCard: lazyCard(() => import("@/widgets/InstanceCollaborationCard.vue"))
 };
 
 export interface NewCardItem extends LayoutCard {

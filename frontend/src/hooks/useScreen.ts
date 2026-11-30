@@ -1,9 +1,8 @@
 import { onMounted, onUnmounted, ref } from "vue";
 
 export function useScreen() {
-  const isPhone = ref(false);
-
   const mediaQuery = window.matchMedia("(max-width: 992px)");
+  const isPhone = ref(mediaQuery.matches);
 
   const fn = (e: MediaQueryListEvent) => (isPhone.value = e.matches);
 

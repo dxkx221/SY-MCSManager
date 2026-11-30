@@ -1,5 +1,5 @@
-import type { ECharts } from "echarts";
-import { onMounted, onUnmounted, ref } from "vue";
+import type { ECharts, EChartsOption } from "echarts";
+import { onMounted, onUnmounted, shallowRef } from "vue";
 
 /** echarts 近 1 MB，改成真正需要画图时才拉取，登录页不再为它付费。 */
 const loadEcharts = () => import("echarts");
@@ -10,32 +10,28 @@ function verticalGradient(stops: Array<{ offset: number; color: string }>) {
 }
 
 export function useSimpleChart(dom: string) {
-  let chart = ref<ECharts>();
-
-  onMounted(async () => {
-    const { init } = await loadEcharts();
-    chart.value = init(document.getElementById(dom));
-    chart.value.setOption(getSimpleChartDefaultOption());
-  });
-
-  onUnmounted(() => {
-    chart.value?.dispose();
-    chart.value = undefined;
-  });
-
-  return {
-    instance: chart,
-    setOption: (v: any) => chart.value?.setOption(v)
-  };
+  return useChart(dom, getSimpleChartDefaultOption);
 }
 
 export function useOverviewChart(dom: string) {
-  let chart = ref<ECharts>();
+  return useChart(dom, getChartDefaultOption);
+}
+
+function useChart(dom: string, getDefaultOption: () => EChartsOption) {
+  const chart = shallowRef<ECharts>();
+  let pendingOption: EChartsOption | undefined;
 
   onMounted(async () => {
+    const element = document.getElementById(dom);
+    if (!element) return;
     const { init } = await loadEcharts();
-    chart.value = init(document.getElementById(dom));
-    chart.value.setOption(getChartDefaultOption());
+    if (!element.isConnected) return;
+
+    const instance = init(element);
+    instance.setOption(getDefaultOption());
+    if (pendingOption) instance.setOption(pendingOption);
+    pendingOption = undefined;
+    chart.value = instance;
   });
 
   onUnmounted(() => {
@@ -45,11 +41,14 @@ export function useOverviewChart(dom: string) {
 
   return {
     instance: chart,
-    setOption: (v: any) => chart.value?.setOption(v)
+    setOption: (option: EChartsOption) => {
+      if (chart.value) chart.value.setOption(option);
+      else pendingOption = option;
+    }
   };
 }
 
-function getChartDefaultOption() {
+function getChartDefaultOption(): EChartsOption {
   return {
     tooltip: {
       trigger: "axis",
@@ -153,7 +152,7 @@ function getChartDefaultOption() {
   };
 }
 
-function getSimpleChartDefaultOption() {
+function getSimpleChartDefaultOption(): EChartsOption {
   return {
     tooltip: {
       trigger: "axis",

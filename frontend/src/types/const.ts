@@ -1,9 +1,9 @@
 /* eslint-disable no-unused-vars */
-import { TYPE_UNIVERSAL } from "@/hooks/useInstance";
 import { t } from "@/lang/i18n";
 import type { QuickStartPackages } from ".";
 
 export const CARD_FIXED_HEIGHT = 200;
+export const TYPE_UNIVERSAL = "universal";
 
 export const TERMINAL_CODE = [
   "UTF-8",

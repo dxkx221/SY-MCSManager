@@ -23,7 +23,7 @@ import App from "./App.vue";
 
 import { userInfoApi } from "./services/apis";
 import { useAppStateStore } from "./stores/useAppStateStore";
-import { registerStaticWorker, warmStaticCache } from "./tools/staticCache";
+import { registerStaticWorker } from "./tools/staticCache";
 
 window.addEventListener("unhandledrejection", function (event) {
   console.error("Unhandled promise rejection:", event.reason);
@@ -72,20 +72,10 @@ function showFatalError(error: any, info?: string) {
 const { updateUserInfo } = useAppStateStore();
 
 export async function mountApp() {
-  // 先挂 Worker：登录页也把外壳缓存住，登录后才有东西可直接预热
-  registerStaticWorker();
-
   try {
     const { execute: reqUserInfo } = userInfoApi();
     const info = await reqUserInfo();
-    updateUserInfo(info.value);
-
-    // 已登录：把全站静态资源慢慢搬进本地缓存，之后切页面等同离线读取
-    if (info.value?.userName) {
-      setTimeout(() => {
-        warmStaticCache().catch(() => {});
-      }, 1200);
-    }
+    if (info.value) await updateUserInfo(info.value);
   } catch (err) {
     console.error("Init user info Error:", err);
   } finally {
@@ -98,5 +88,10 @@ export async function mountApp() {
     app.use(router);
     app.use(getI18nInstance());
     app.mount("#app-mount-point");
+    if (document.readyState === "complete") {
+      registerStaticWorker();
+    } else {
+      window.addEventListener("load", registerStaticWorker, { once: true });
+    }
   }
 }

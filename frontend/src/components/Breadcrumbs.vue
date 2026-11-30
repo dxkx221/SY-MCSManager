@@ -63,11 +63,11 @@ const items = computed<BreadcrumbItem[]>(() => {
 
 <style lang="scss" scoped>
 .breadcrumbs {
-  font-size: 18px;
+  font-size: 14px;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 20px 0px;
+  padding: 12px 0;
 }
 
 /*

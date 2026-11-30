@@ -65,7 +65,6 @@ class ApiService {
   private readonly event = new EventEmitter();
   private readonly responseMap = new Map<string, ResponseDataRecord>();
   private readonly RESPONSE_CACHE_TIME = 1000 * 2;
-  private readonly REQUEST_CACHE_TIME = 100;
 
   public async subscribe<T>(config: RequestConfig): Promise<T | undefined> {
     if (!config.url) throw new Error("ApiService: RequestConfig: 'url' is empty!");
@@ -132,7 +131,6 @@ class ApiService {
       }
 
       // Request cache
-      const startTime = Date.now();
       if (!config.timeout) config.timeout = 1000 * 30;
 
       // 优先复用 index.html 在解析阶段就发出去的预取响应，省掉这次往返。
@@ -142,9 +140,6 @@ class ApiService {
           ? prefetched
           : (await axios<PacketProtocol<T>>(config)).data.data;
 
-      const endTime = Date.now();
-      const reqSpeed = endTime - startTime;
-      if (reqSpeed < this.REQUEST_CACHE_TIME) await this.wait(this.REQUEST_CACHE_TIME - reqSpeed);
       this.responseMap.set(reqId, {
         timestamp: Date.now(),
         data: realData
@@ -172,14 +167,6 @@ class ApiService {
     } else {
       throw error;
     }
-  }
-
-  private wait(time: number) {
-    return new Promise((resolve) => {
-      setTimeout(() => {
-        resolve(null);
-      }, time);
-    });
   }
 }
 

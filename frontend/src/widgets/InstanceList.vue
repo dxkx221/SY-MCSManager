@@ -987,20 +987,6 @@ onMounted(async () => {
 
 <style lang="scss" scoped>
 .search-input {
-  transition: all 0.6s;
-  text-align: center;
-  width: 80%;
-}
-
-@media (max-width: 992px) {
-  .search-input {
-    transition: all 0.4s;
-    text-align: center;
-    width: 100% !important;
-  }
-}
-
-.search-input:hover {
   width: 100%;
 }
 

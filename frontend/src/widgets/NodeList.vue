@@ -5,7 +5,7 @@ import { useScreen } from "@/hooks/useScreen";
 import { t } from "@/lang/i18n";
 import { reportErrorMsg } from "@/tools/validator";
 import type { LayoutCard } from "@/types/index";
-import { ClusterOutlined, SearchOutlined } from "@ant-design/icons-vue";
+import { ClusterOutlined, DownOutlined } from "@ant-design/icons-vue";
 import { ref } from "vue";
 import { useRemoteNode } from "../hooks/useRemoteNode";
 import NodeDetailDialog from "./node/NodeDetailDialog.vue";
@@ -61,15 +61,24 @@ const handleOpenDetailDialog = async () => {
             </a-typography-title>
           </template>
           <template #right>
-            <a-button :disabled="refreshLoading" :loading="refreshLoading" @click="refresh">
-              {{ t("TXT_CODE_b76d94e0") }}
-            </a-button>
             <a-button type="primary" @click="handleOpenDetailDialog">
               {{ t("TXT_CODE_15a381d5") }}
             </a-button>
-            <a-button href="https://docs.mcsmanager.com/" target="_black">
-              {{ t("TXT_CODE_3a302f23") }}
-            </a-button>
+            <a-dropdown :trigger="['click']">
+              <a-button :loading="refreshLoading">{{ t("NAV_MORE_ACTIONS") }} <DownOutlined /></a-button>
+              <template #overlay>
+                <a-menu>
+                  <a-menu-item key="refresh" :disabled="refreshLoading" @click="refresh">
+                    {{ t("TXT_CODE_b76d94e0") }}
+                  </a-menu-item>
+                  <a-menu-item key="documentation">
+                    <a href="https://docs.mcsmanager.com/" target="_blank" rel="noopener">
+                      {{ t("TXT_CODE_3a302f23") }}
+                    </a>
+                  </a-menu-item>
+                </a-menu>
+              </template>
+            </a-dropdown>
           </template>
           <template #center>
             <div class="search-input">
@@ -105,16 +114,9 @@ const handleOpenDetailDialog = async () => {
           </div>
         </div>
       </a-col>
-      <fade-up-animation v-if="!refreshLoading" :delay="3000">
-        <a-col
-          v-for="item in remotes"
-          :key="item.uuid + item.available + item.ip"
-          :span="24"
-          :lg="12"
-        >
-          <NodeItem :item="item"></NodeItem>
-        </a-col>
-      </fade-up-animation>
+      <a-col v-for="item in remotes" :key="item.uuid" :span="24" :lg="12">
+        <NodeItem :item="item" />
+      </a-col>
     </a-row>
   </div>
   <NodeDetailDialog ref="nodeDetailDialog"></NodeDetailDialog>
@@ -122,13 +124,7 @@ const handleOpenDetailDialog = async () => {
 
 <style lang="scss" scoped>
 .search-input {
-  transition: all 0.4s;
-  text-align: center;
-  width: 80%;
-
-  &:hover {
-    width: 100%;
-  }
+  width: 100%;
 }
 
 .desc {
@@ -137,8 +133,8 @@ const handleOpenDetailDialog = async () => {
 }
 
 @media (max-width: 992px) {
-  .search-input {
-    width: 100% !important;
+  :deep(.menus-item-right .ant-btn) {
+    min-height: 44px;
   }
 
   .desc {

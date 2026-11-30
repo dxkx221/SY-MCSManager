@@ -344,10 +344,10 @@ onMounted(() => {
     <template #body>
       <div class="plan-manage-card">
         <div class="plan-toolbar">
-          <a-button class="plan-create-button" @click="redeemManager?.openManage()">
+          <a-button @click="redeemManager?.openManage()">
             {{ t("REDEEM_ADMIN_ALL_CODES") }}
           </a-button>
-          <a-button type="primary" class="plan-create-button" @click="openNewPlan">
+          <a-button type="primary" @click="openNewPlan">
             {{ t("REDEEM_ADMIN_NEW_PLAN") }}
           </a-button>
         </div>
@@ -633,10 +633,10 @@ onMounted(() => {
 
 @media (max-width: 575px) {
   .plan-manage-card { padding: 0; }
-  .plan-create-button { width: 100%; }
+  .plan-toolbar { justify-content: flex-start; }
   .plan-row-actions :deep(.ant-btn),
   .plan-action-dropdown :deep(.ant-btn),
-  .plan-create-button,
+  .plan-toolbar :deep(.ant-btn),
   .supply-token-row :deep(.ant-btn) { min-height: 44px; }
   .supply-token-row { grid-template-columns: minmax(0, 1fr); }
 }

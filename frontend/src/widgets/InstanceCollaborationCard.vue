@@ -84,29 +84,31 @@ const receivedInvites = computed(() => invites.value.filter((item) => item.targe
 const sentInvites = computed(() => invites.value.filter((item) => item.ownerUuid === state.userInfo?.uuid));
 const unreadCount = computed(() => notifications.value.filter((item) => !item.read).length);
 const viewMode = computed<"members" | "shared" | "inbox">(() => route.path.endsWith("/shared") ? "shared" : route.path.endsWith("/inbox") ? "inbox" : "members");
-const pageTitle = computed(() => viewMode.value === "shared" ? "共享给我的实例" : viewMode.value === "inbox" ? "邀请与通知" : "我的实例协作");
-const pageDescription = computed(() => viewMode.value === "shared" ? "集中查看他人授权给你的实例，并直接进入控制台。" : viewMode.value === "inbox" ? "处理协作邀请并查看与实例协作有关的系统通知。" : "管理你拥有的实例成员、角色权限和有效期。" );
+const pageTitle = computed(() => viewMode.value === "inbox" ? "邀请与通知" : "我的实例协作");
+const pageDescription = computed(() => viewMode.value === "inbox" ? "处理协作邀请并查看与实例协作有关的系统通知。" : "管理你拥有的实例成员、角色权限和有效期。" );
+const sharedOwnerCount = computed(() => new Set(sharedMembers.value.map((item) => item.ownerUuid)).size);
 
 watch(viewMode, (mode) => { activeTab.value = mode === "inbox" ? "invites" : mode; }, { immediate: true });
 
 async function loadAll() {
   loading.value = true;
+  const mode = viewMode.value;
   try {
     const [me, members, inviteList, noticeList, catalog] = await Promise.all([
       userInfoApi().execute({ params: { advanced: true }, forceRequest: true }),
-      listInstanceMembers().execute({ forceRequest: true }),
-      listCollaborationInvites().execute({ forceRequest: true }),
-      listCollaborationNotifications().execute({ forceRequest: true }),
-      getCollaborationCatalog().execute({ forceRequest: true })
+      mode !== "inbox" ? listInstanceMembers().execute({ forceRequest: true }) : undefined,
+      mode !== "shared" ? listCollaborationInvites().execute({ forceRequest: true }) : undefined,
+      mode === "inbox" ? listCollaborationNotifications().execute({ forceRequest: true }) : undefined,
+      mode === "members" ? getCollaborationCatalog().execute({ forceRequest: true }) : undefined
     ]);
     instances.value = me.value?.instances || [];
-    ownedMembers.value = members.value?.owned || [];
-    sharedMembers.value = members.value?.shared || [];
-    invites.value = inviteList.value || [];
-    notifications.value = noticeList.value || [];
-    rolePermissions.value = catalog.value?.instanceRoles || {};
-    permissionCatalog.value = catalog.value?.instancePermissions || [];
-    rolePresets.value = catalog.value?.rolePresets || [];
+    ownedMembers.value = members?.value?.owned || [];
+    sharedMembers.value = members?.value?.shared || [];
+    invites.value = inviteList?.value || [];
+    notifications.value = noticeList?.value || [];
+    rolePermissions.value = catalog?.value?.instanceRoles || {};
+    permissionCatalog.value = catalog?.value?.instancePermissions || [];
+    rolePresets.value = catalog?.value?.rolePresets || [];
   } catch (error: any) { reportErrorMsg(error); }
   finally { loading.value = false; }
 }
@@ -165,6 +167,13 @@ function clearMatchedUser() {
 
 function openSharedInstance(item: InstanceMemberItem) {
   router.push({ path: "/instances/terminal", query: { daemonId: item.daemonId, instanceId: item.instanceUuid } });
+}
+
+function sharedInstanceName(item: InstanceMemberItem) {
+  const instance = instances.value.find(
+    (instance) => instance.daemonId === item.daemonId && instance.instanceUuid === item.instanceUuid
+  );
+  return instance?.nickname || item.instanceName || item.instanceUuid;
 }
 
 function inviteInstanceName(item: CollaborationInviteItem) {
@@ -251,7 +260,45 @@ onMounted(loadAll);
 <template>
   <CardPanel :padding="false">
     <template #body>
-      <section class="collab-user">
+      <section v-if="viewMode === 'shared'" class="collab-shared" :aria-label="t('COLLAB_SHARED_WITH_ME')">
+        <header class="shared-header">
+          <div>
+            <h2>{{ t("COLLAB_SHARED_WITH_ME") }}</h2>
+            <dl v-if="sharedMembers.length || !loading" class="shared-summary">
+              <div>
+                <dt>{{ t("COLLAB_INSTANCE") }}</dt>
+                <dd>{{ sharedMembers.length }}</dd>
+              </div>
+              <div>
+                <dt>{{ t("TXT_CODE_2e5d3d0f") }}</dt>
+                <dd>{{ sharedOwnerCount }}</dd>
+              </div>
+            </dl>
+          </div>
+          <a-button class="shared-action" :icon="h(ReloadOutlined)" :loading="loading" @click="loadAll">
+            {{ t("COLLAB_REFRESH") }}
+          </a-button>
+        </header>
+
+        <ul v-if="sharedMembers.length" class="shared-instances" role="list" :aria-busy="loading">
+          <li v-for="item in sharedMembers" :key="item.id" class="shared-instance">
+            <div class="shared-instance-info">
+              <h3>{{ sharedInstanceName(item) }}</h3>
+              <div class="shared-instance-access">
+                <span>{{ t("COLLAB_SHARED_BY", { name: item.ownerName || item.ownerUuid }) }}</span>
+                <span class="shared-instance-role">{{ roleLabel(item.role) }}</span>
+              </div>
+            </div>
+            <a-button class="shared-action shared-console" type="primary" :icon="h(LoginOutlined)" @click="openSharedInstance(item)">
+              {{ t("TXT_CODE_aa43b248") }}
+            </a-button>
+          </li>
+        </ul>
+        <a-skeleton v-else-if="loading" active :title="false" :paragraph="{ rows: 1 }" class="shared-placeholder" />
+        <a-empty v-else class="shared-placeholder" :description="t('TXT_CODE_NO_DATA')" />
+      </section>
+
+      <section v-else class="collab-user">
         <header class="page-head">
           <div><span class="eyebrow">{{ t("COLLAB_SHARED_OPERATIONS") }}</span><h2>{{ pageTitle }}</h2><p>{{ pageDescription }}</p></div>
           <a-space><a-button :icon="h(ReloadOutlined)" :loading="loading" @click="loadAll"/><a-button v-if="viewMode === 'members'" type="primary" :icon="h(TeamOutlined)" @click="showInvite = true">{{ t("COLLAB_INVITE_MEMBER") }}</a-button></a-space>
@@ -260,10 +307,6 @@ onMounted(loadAll);
         <div v-if="viewMode === 'members'" class="summary-strip compact-summary">
           <div><strong>{{ ownedMembers.length }}</strong><span>{{ t("COLLAB_MANAGED_MEMBERS") }}</span></div>
           <div><strong>{{ ownedInstances.length }}</strong><span>我拥有的实例</span></div>
-        </div>
-        <div v-else-if="viewMode === 'shared'" class="summary-strip compact-summary">
-          <div><strong>{{ sharedMembers.length }}</strong><span>{{ t("COLLAB_SHARED_WITH_ME") }}</span></div>
-          <div><strong>{{ new Set(sharedMembers.map(item => item.ownerUuid)).size }}</strong><span>协作所有者</span></div>
         </div>
         <div v-else class="summary-strip inbox-summary">
           <div><strong>{{ receivedInvites.filter(item => item.status === 'pending').length }}</strong><span>{{ t("COLLAB_PENDING_INVITES") }}</span></div>
@@ -284,8 +327,6 @@ onMounted(loadAll);
             </div>
           </a-tab-pane>
         </a-tabs>
-
-        <div v-else-if="viewMode === 'shared'" class="shared-section"><div class="section-title"><h3>{{ t("COLLAB_SHARED_INSTANCES") }}</h3><p>只有仍在有效期且未被停用的授权会出现在这里。</p></div><div class="shared-list"><article v-for="item in sharedMembers" :key="item.id" class="surface shared-row"><div><strong>{{ instances.find(instance => instance.daemonId === item.daemonId && instance.instanceUuid === item.instanceUuid)?.nickname || item.instanceName || item.instanceUuid }}</strong><span>{{ item.ownerName || item.ownerUuid }} · {{ roleLabel(item.role) }}</span></div><a-button type="primary" :icon="h(LoginOutlined)" @click="openSharedInstance(item)">{{ t("COLLAB_OPEN_INSTANCE") }}</a-button></article><a-empty v-if="!sharedMembers.length" description="暂无共享给你的实例" /></div></div>
 
         <a-tabs v-else v-model:active-key="activeTab" class="workspace-tabs">
           <a-tab-pane key="invites" :tab="t('COLLAB_INVITATIONS')">
@@ -312,10 +353,146 @@ onMounted(loadAll);
 .workspace-tabs { margin-top: 6px; } .section-title { margin-bottom: 14px; } .section-title h3 { margin: 0 0 4px; } .surface { border: 1px solid var(--border-subtle); background: var(--surface-card); backdrop-filter: saturate(145%) blur(16px); box-shadow: inset 0 1px rgba(255,255,255,.08); }
 .workspace-tabs :deep(.ant-tabs-tab) { color: var(--text-secondary) !important; opacity: .9; } .workspace-tabs :deep(.ant-tabs-tab-active .ant-tabs-tab-btn) { color: var(--accent-primary) !important; opacity: 1; }
 .surface strong, .section-title h3 { color: var(--text-primary); }
-.member-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 12px; } .member-card { padding: 15px; } .member-head { display: grid; grid-template-columns: 42px minmax(0,1fr) auto; gap: 10px; align-items: center; } .avatar { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-primary); font-weight: 700; } .member-head strong, .member-head span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .member-head span, .member-card time, .shared-row span, .invite-row span { color: var(--text-muted); font-size: 12px; } .member-controls { display: flex; justify-content: space-between; gap: 10px; margin-top: 14px; } .member-controls .ant-select { min-width: 130px; } .member-card time { display: block; margin-top: 9px; }
-.shared-section { margin-top: 28px; } .shared-list, .notice-list { display: flex; flex-direction: column; gap: 9px; } .shared-row, .invite-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 14px; } .shared-row strong, .shared-row span, .invite-row strong, .invite-row span { display: block; }
+.member-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 12px; } .member-card { padding: 15px; } .member-head { display: grid; grid-template-columns: 42px minmax(0,1fr) auto; gap: 10px; align-items: center; } .avatar { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-primary); font-weight: 700; } .member-head strong, .member-head span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .member-head span, .member-card time, .invite-row span { color: var(--text-muted); font-size: 12px; } .member-controls { display: flex; justify-content: space-between; gap: 10px; margin-top: 14px; } .member-controls .ant-select { min-width: 130px; } .member-card time { display: block; margin-top: 9px; }
+.notice-list { display: flex; flex-direction: column; gap: 9px; } .invite-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 14px; } .invite-row strong, .invite-row span { display: block; }
 .invite-columns { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 20px; } .invite-columns > div { min-width: 0; } .invite-row { margin-bottom: 9px; }
 .notice-row { display: grid; grid-template-columns: 8px minmax(0,1fr) auto; gap: 12px; width: 100%; padding: 14px; color: inherit; text-align: left; border: 1px solid var(--border-subtle); background: var(--surface-card); cursor: pointer; } .notice-row.unread { border-color: var(--accent-primary); } .notice-mark { width: 7px; height: 7px; margin-top: 6px; border-radius: 50%; background: transparent; } .notice-row.unread .notice-mark { background: var(--accent-primary); } .notice-row p { margin: 4px 0 0; color: var(--text-muted); } .notice-row time { color: var(--text-muted); font-size: 12px; } .full { width: 100%; }
 .invite-help, .matched-user { margin-bottom: 16px; }
 @media (max-width: 800px) { .collab-user { padding: 16px; } .page-head { align-items: stretch; flex-direction: column; } .summary-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); } .summary-strip.inbox-summary { grid-template-columns: 1fr; } .summary-strip div:nth-child(2) { border-right: 0; } .summary-strip.inbox-summary div { border-right: 0; border-bottom: 1px solid var(--border-subtle); } .summary-strip.inbox-summary div:last-child { border-bottom: 0; } .invite-columns { grid-template-columns: 1fr; } .notice-row { grid-template-columns: 8px minmax(0,1fr); } .notice-row time { grid-column: 2; } }
+
+.collab-shared {
+  container-type: inline-size;
+  padding: clamp(12px, 2.3vw, 24px);
+  color: var(--text-primary);
+  text-align: start;
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+
+.shared-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border-default);
+
+  h2 {
+    margin: 0;
+    color: inherit;
+    font-size: 22px;
+    font-weight: 650;
+    line-height: 1.35;
+  }
+}
+
+.shared-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 6px 0 0;
+  color: var(--text-muted);
+
+  > div {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+  }
+
+  dd {
+    margin: 0;
+    color: var(--text-primary);
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.shared-instances {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shared-instance {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
+  align-items: center;
+  gap: 10px 16px;
+  padding: 12px 0;
+
+  & + & {
+    border-top: 1px solid var(--border-default);
+  }
+
+  &:last-child {
+    padding-bottom: 0;
+  }
+
+  h3 {
+    margin: 0 0 4px;
+    color: inherit;
+    font-size: 16px;
+    font-weight: 650;
+  }
+}
+
+.shared-instance-info {
+  min-width: 0;
+}
+
+.shared-instance-access {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  color: var(--text-muted);
+}
+
+.shared-instance-role {
+  padding: 1px 8px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--text-primary);
+}
+
+.shared-placeholder {
+  margin: 0;
+  padding: 20px 0 8px;
+}
+
+.shared-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  height: auto;
+  max-width: 100%;
+  white-space: normal;
+
+  &:focus-visible {
+    outline-offset: 2px;
+  }
+}
+
+@container (max-width: 28rem) {
+  .shared-instance {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .shared-console {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shared-action {
+    transition: none;
+
+    &:not(:disabled):active {
+      transform: none;
+    }
+  }
+}
 </style>

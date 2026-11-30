@@ -1,211 +1,105 @@
 <script setup lang="ts">
 import { useAppStateStore } from "@/stores/useAppStateStore";
 import { useLayoutConfigStore } from "@/stores/useLayoutConfig";
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { useBreakpoints, useDocumentVisibility } from "@vueuse/core";
+import { computed, onMounted, ref, watch } from "vue";
 
-const { state: appState } = useAppStateStore();
+const { state: appState, isLogged } = useAppStateStore();
 const { getSettingsConfig } = useLayoutConfigStore();
-
-const host = ref(window.location.host);
+const visibility = useDocumentVisibility();
+const breakpoints = useBreakpoints({ phone: 421, tablet: 769 });
+const isPhone = breakpoints.smaller("phone");
+const isTablet = breakpoints.smaller("tablet");
+const watermarkEnabled = ref(false);
 const now = ref(new Date());
-const viewport = ref({ width: window.innerWidth, height: window.innerHeight });
-let timer: ReturnType<typeof setInterval> | null = null;
+const host = window.location.host;
 
-const isLogged = computed(() => (appState?.userInfo?.permission ?? 0) > 0);
-const watermarkEnabled = ref(true);
-const username = computed(() => appState?.userInfo?.userName || "");
-
-const timeStr = computed(() => {
-  const d = now.value;
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+const visible = computed(() => isLogged.value && watermarkEnabled.value);
+const tile = computed(() => {
+  if (isPhone.value) return { width: 190, height: 150, fontSize: 12 };
+  if (isTablet.value) return { width: 250, height: 190, fontSize: 14 };
+  return { width: 360, height: 250, fontSize: 14 };
 });
 
-const watermarkLayout = computed(() => {
-  const account = username.value || "MCSManager";
-  const { width, height } = viewport.value;
-  const mobile = width <= 420;
-  const tablet = width <= 768;
-  const cellWidth = mobile ? 190 : tablet ? 250 : 360;
-  const cellHeight = mobile ? 150 : tablet ? 190 : 250;
-  const inset = mobile ? 110 : tablet ? 140 : 180;
-  const columns = Math.ceil((width + inset * 2) / cellWidth) + 1;
-  const rows = Math.ceil((height + inset * 2) / cellHeight) + 1;
+function formatTime(date: Date) {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+}
+
+const watermarkStyle = computed(() => {
+  if (!visible.value) return {};
+  const { width, height, fontSize } = tile.value;
+  const canvas = document.createElement("canvas");
+  canvas.width = width * 2;
+  canvas.height = height * 4;
+  const context = canvas.getContext("2d");
+  if (!context) return {};
+
+  context.scale(2, 2);
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.fillStyle = "rgba(70, 58, 84, 0.38)";
+  context.shadowColor = "rgba(255, 255, 255, 0.76)";
+  context.shadowOffsetY = 1;
+
+  const account = appState.userInfo?.userName || "MCSManager";
+  const timestamp = formatTime(now.value);
+  const spacing = fontSize * 1.45;
+  const maxWidth = width * 0.84;
+  const fontFamily = '"Microsoft YaHei UI", "PingFang SC", sans-serif';
+
+  const drawTile = (x: number, y: number) => {
+    context.save();
+    context.translate(x, y);
+    context.rotate(-Math.PI / 10);
+    context.font = `700 ${fontSize}px ${fontFamily}`;
+    context.fillText(host, 0, -spacing, maxWidth);
+    context.font = `600 ${fontSize * 0.96}px ${fontFamily}`;
+    context.globalAlpha = 0.92;
+    context.fillText(account, 0, 0, maxWidth);
+    context.font = `600 ${fontSize * 0.92}px ${fontFamily}`;
+    context.globalAlpha = 0.82;
+    context.fillText(timestamp, 0, spacing, maxWidth);
+    context.restore();
+  };
+
+  drawTile(width / 2, height / 2);
+  drawTile(0, height * 1.5);
+  drawTile(width, height * 1.5);
 
   return {
-    style: {
-      "--watermark-columns": String(columns),
-      "--watermark-cell-width": `${cellWidth}px`,
-      "--watermark-cell-height": `${cellHeight}px`,
-      "--watermark-inset": `${inset}px`
-    },
-    items: Array.from({ length: columns * rows }, (_, index) => ({
-      id: index,
-      shifted: Math.floor(index / columns) % 2 === 1,
-      host: host.value,
-      account,
-      time: timeStr.value
-    }))
+    backgroundImage: `url(${canvas.toDataURL()})`,
+    backgroundSize: `${width}px ${height * 2}px`
   };
 });
 
-function updateViewport() {
-  viewport.value = { width: window.innerWidth, height: window.innerHeight };
-}
-
 onMounted(async () => {
-  host.value = window.location.host;
-  updateViewport();
-  window.addEventListener("resize", updateViewport, { passive: true });
-  try {
-    const cfg = await getSettingsConfig();
-    watermarkEnabled.value = cfg?.theme?.watermarkEnabled !== false;
-  } catch {
-    /* default on */
-  }
-  timer = setInterval(() => {
-    now.value = new Date();
-  }, 1000);
+  const settings = await getSettingsConfig();
+  watermarkEnabled.value = settings?.theme?.watermarkEnabled !== false;
 });
 
-onUnmounted(() => {
-  if (timer) clearInterval(timer);
-  window.removeEventListener("resize", updateViewport);
+watch([visible, visibility], ([enabled, state], _, onCleanup) => {
+  if (!enabled || state !== "visible") return;
+  const updateTime = () => (now.value = new Date());
+  updateTime();
+  const timer = window.setInterval(updateTime, 1000);
+  onCleanup(() => window.clearInterval(timer));
 });
 </script>
 
 <template>
   <Teleport to="body">
-    <div
-      v-if="isLogged && watermarkEnabled"
-      class="watermark-overlay"
-      :style="watermarkLayout.style"
-      aria-hidden="true"
-    >
-      <div
-        v-for="item in watermarkLayout.items"
-        :key="item.id"
-        class="watermark-cell"
-        :class="{ 'watermark-cell-shifted': item.shifted }"
-      >
-        <div class="watermark-tile">
-          <div class="watermark-line watermark-host">{{ item.host }}</div>
-          <div class="watermark-line watermark-account">{{ item.account }}</div>
-          <div class="watermark-line watermark-time">{{ item.time }}</div>
-        </div>
-      </div>
-    </div>
+    <div v-if="visible" class="watermark-overlay" :style="watermarkStyle" aria-hidden="true" />
   </Teleport>
 </template>
 
-<style lang="scss" scoped>
+<style scoped>
 .watermark-overlay {
   position: fixed;
-  inset: calc(-1 * var(--watermark-inset));
+  inset: 0;
   z-index: 9999;
   pointer-events: none;
-  overflow: hidden;
   user-select: none;
-  display: grid;
-  grid-template-columns: repeat(var(--watermark-columns), var(--watermark-cell-width));
-  grid-auto-rows: var(--watermark-cell-height);
-  place-content: center;
-  align-items: center;
-  justify-items: center;
-  opacity: 1;
-}
-
-.watermark-cell {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.watermark-cell-shifted {
-  transform: translateX(calc(var(--watermark-cell-width) / 2));
-}
-
-.watermark-tile {
-  width: 270px;
-  min-height: 82px;
-  padding: 10px 16px;
-  box-sizing: border-box;
-  transform: rotate(-18deg);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  border-radius: 12px;
-  color: rgba(70, 58, 84, 0.36);
-  font-family:
-    "Microsoft YaHei UI", "PingFang SC", "Hiragino Sans GB", "幼圆", "YouYuan", sans-serif;
-  font-size: clamp(13px, 0.9vw, 16px);
-  font-weight: 600;
-  letter-spacing: 0;
-  line-height: 1.25;
-  text-align: center;
-  text-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.72),
-    0 0 12px rgba(255, 255, 255, 0.36);
-}
-
-.watermark-line {
-  width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.watermark-host {
-  font-size: 1em;
-  font-weight: 700;
-}
-
-.watermark-account {
-  font-size: 0.96em;
-  opacity: 0.92;
-}
-
-.watermark-time {
-  font-size: 0.92em;
-  letter-spacing: 0;
-  opacity: 0.82;
-}
-
-:global(body.app-light-theme) .watermark-tile,
-:global(body.app-light-extend-theme) .watermark-tile {
-  color: rgba(70, 58, 84, 0.38);
-  text-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.76),
-    0 0 12px rgba(255, 255, 255, 0.38);
-}
-
-@media (max-width: 768px) {
-  .watermark-overlay {
-    inset: calc(-1 * var(--watermark-inset));
-  }
-
-  .watermark-tile {
-    width: 220px;
-    min-height: 74px;
-    padding: 9px 13px;
-    font-size: 14px;
-    color: rgba(70, 58, 84, 0.38);
-  }
-}
-
-@media (max-width: 420px) {
-  .watermark-overlay {
-    inset: calc(-1 * var(--watermark-inset));
-  }
-
-  .watermark-tile {
-    width: 176px;
-    min-height: 66px;
-    font-size: 12px;
-  }
+  background-repeat: repeat;
 }
 </style>

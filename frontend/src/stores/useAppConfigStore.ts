@@ -104,7 +104,7 @@ export const useAppConfigStore = createGlobalState(() => {
 
     const frontendSettings = await getSettingsConfig();
     setLogoImage(frontendSettings?.theme?.logoImage);
-    await setFaviconImage(frontendSettings?.theme?.faviconImage);
+    void setFaviconImage(frontendSettings?.theme?.faviconImage);
     if (frontendSettings?.theme?.backgroundImage)
       setBackgroundImage(frontendSettings.theme.backgroundImage);
     const pos = frontendSettings?.theme?.sidebarPosition;

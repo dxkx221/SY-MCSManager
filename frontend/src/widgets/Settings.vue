@@ -4,7 +4,6 @@ import IframeBox from "@/components/IframeBox/index.vue";
 import LeftMenusPanel from "@/components/LeftMenusPanel.vue";
 import Loading from "@/components/Loading.vue";
 import AnnouncementManage from "@/widgets/announcementmanage.vue";
-import PlanManageCard from "@/widgets/PlanManageCard.vue";
 import { useUploadFileDialog } from "@/components/fc";
 import { router } from "@/config/router";
 import { SUPPORTED_LANGS, isCN, t } from "@/lang/i18n";
@@ -33,7 +32,7 @@ import {
   ShopOutlined
 } from "@ant-design/icons-vue";
 import { Modal, message, notification } from "ant-design-vue";
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from "vue";
 
 defineProps<{
   card: LayoutCard;
@@ -42,6 +41,11 @@ defineProps<{
 const { execute, isReady } = settingInfo();
 const { execute: submitExecute, isLoading: submitIsLoading } = setSettingInfo();
 const { execute: saveTerminalMarquee, isLoading: marqueeSaveIsLoading } = setTerminalMarqueeInfo();
+const PlanManageCard = defineAsyncComponent({
+  loader: () => import("@/widgets/PlanManageCard.vue"),
+  loadingComponent: Loading
+});
+
 const { getSettingsConfig, setSettingsConfig } = useLayoutConfigStore();
 const { setLogoImage, setFaviconImage, setBackgroundImage } = useAppConfigStore();
 const { changeDesignMode, containerState } = useLayoutContainerStore();
@@ -501,7 +505,6 @@ onMounted(async () => {
   }
   if (cfg?.theme?.faviconImage) {
     formData.value.faviconUrl = cfg.theme.faviconImage;
-    await setFaviconImage(cfg.theme.faviconImage);
   }
   if (cfg?.theme?.backgroundImage) {
     formData.value.bgUrl = cfg.theme.backgroundImage;

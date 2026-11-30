@@ -1,151 +1,22 @@
-/**
- * motion.scss — 面板入场动效
- *
- * 背景：首屏加载极快，卡片会"啪"地直接出现在页面上，缺少状态过渡，显得生硬。
- * 这里做一件事：让卡片和登录面板从下方轻轻落位。
- *
- * 时长为什么是 0.46s：
- *   一开始用的 0.3s，实际看下来快到感知不到——手感和"没有动画"差别不大。
- *   0.46s 配 ease-out 曲线（快起慢收）是最容易读成"落位"而不是"滑动"的区间。
- *   再慢就会开始拖沓，切页时会有黏滞感。
- *
- * 为什么只动 transform，不动 opacity / scale：
- *   这些卡片在浅色主题下带 backdrop-filter:saturate(140%) blur(16px)。
- *   对带 backdrop-filter 的元素做 opacity 或 scale 动画，浏览器每一帧都要重新
- *   采样一次毛玻璃背景，弱设备上会掉帧，个别 Chromium 版本还会闪白。
- *   transform:translateY 是纯合成层位移，代价最低，视觉上已经足够"落位"。
- *
- *   如果哪天把毛玻璃去掉了，可以在这里同时加一段 opacity 关键帧补淡入。
- *
- * 为什么用 animation-fill-mode: backwards：
- *   both 会在动画结束后继续"占住" transform，导致卡片成为内部 position:fixed
- *   元素的包含块；backwards 只在动画开始前铺首帧，结束后完全交还层叠。
- *
- * 修改后必须重新构建前端才会生效（vite 会把它打进 mount-*.css）。
- */
+/* Animate individual controls rather than repainting the glass page and every card. */
+@media (prefers-reduced-motion: no-preference) {
+  body :is(.ant-btn, .action-btn-item, .mobile-tabbar__item, .sidebar-item, .sidebar-group-toggle):not(:disabled, .ant-btn-disabled, .ant-btn-loading, [aria-disabled="true"]) {
+    transition-property: transform, color, background-color, border-color, box-shadow;
+    transition-duration: 120ms;
+    transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
 
-$mcs-motion-ease: cubic-bezier(0.22, 0.9, 0.24, 1);
-
-@keyframes mcs-card-in {
-  from {
-    transform: translateY(14px);
-  }
-  to {
-    transform: none;
+    &:active {
+      transform: translateY(1px) scale(0.97);
+    }
   }
 }
 
-@keyframes mcs-panel-in {
-  from {
-    transform: translateY(20px);
-  }
-  to {
-    transform: none;
-  }
+/* Keep the outer glass surface; nested surfaces are already tinted by the theme. */
+body .main-content :is(.card-panel, .ant-card) :is(.card-panel, .ant-card, .inner-card-wrapper, .content-box) {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
-/* ── 通用卡片 ─────────────────────────────────────────── */
-body :is(
-    .ant-card,
-    .card-panel,
-    .inner-card-wrapper,
-    .new-card-list,
-    .instance-card,
-    .number-card,
-    .perf-card,
-    .role-card,
-    .member-card,
-    .images-card,
-    .java-card,
-    .language-card,
-    .mail-config-card,
-    .plan-manage-card,
-    .plugin-card-container,
-    .redeem-card,
-    .ticket-card,
-    .batch-card,
-    .choose-card,
-    .error-card,
-    .line-option-card,
-    .sso-bind-card,
-    .shelves-card-container
-  ) {
-  animation: mcs-card-in 0.46s $mcs-motion-ease backwards;
-}
-
-/* ── 次第浮现，避免一整片同时闪 ───────────────────────── */
-$mcs-stagger-list: ".ant-card, .instance-card, .number-card, .perf-card, .role-card, .member-card, .images-card, .java-card, .language-card, .plan-manage-card, .redeem-card, .ticket-card, .shelves-card-container";
-
-@for $i from 2 through 6 {
-  body :is(#{$mcs-stagger-list}):nth-child(#{$i}) {
-    animation-delay: #{($i - 1) * 0.06}s;
-  }
-}
-
-body :is(#{$mcs-stagger-list}):nth-child(n + 7) {
-  animation-delay: 0.36s;
-}
-
-/* ── 登录 / 安装 / 注册 / 找回密码 ────────────────────── */
-body :is(.login-panel, .install-panel) {
-  animation: mcs-panel-in 0.56s $mcs-motion-ease backwards;
-}
-
-body :is(.register-card, .forgot-card) {
-  animation: mcs-panel-in 0.5s $mcs-motion-ease backwards;
-}
-
-/* ── 弹层里的卡片不重复播，避免打开弹窗时闪一下 ───────── */
-body
-  :is(
-    .ant-modal,
-    .ant-drawer,
-    .ant-popover,
-    .ant-dropdown,
-    .ant-select-dropdown,
-    .ant-notification,
-    .ant-message
-  )
-  :is(.ant-card, .card-panel, .inner-card-wrapper, .instance-card, .perf-card) {
-  animation: none;
-}
-
-/* ── 尊重系统"减弱动效"设置 ───────────────────────────── */
-@media (prefers-reduced-motion: reduce) {
-  body :is(
-      .ant-card,
-      .card-panel,
-      .inner-card-wrapper,
-      .new-card-list,
-      .instance-card,
-      .number-card,
-      .perf-card,
-      .role-card,
-      .member-card,
-      .images-card,
-      .java-card,
-      .language-card,
-      .mail-config-card,
-      .plan-manage-card,
-      .plugin-card-container,
-      .redeem-card,
-      .ticket-card,
-      .batch-card,
-      .choose-card,
-      .error-card,
-      .line-option-card,
-      .sso-bind-card,
-      .shelves-card-container,
-      .login-panel,
-      .install-panel,
-      .register-card,
-      .forgot-card
-    ) {
-    animation: none;
-  }
-}
-
-/* ── 低配设备降级（外观不变，仅去动画/平滑滚动）── */
 html.perf-lite *,
 html.perf-lite *::before,
 html.perf-lite *::after {

@@ -2,11 +2,11 @@ import { GLOBAL_INSTANCE_NAME } from "@/config/const";
 import { t } from "@/lang/i18n";
 import { getConfigFile, getInstanceInfo, updateConfigFile } from "@/services/apis/instance";
 import type { InstanceDetail, MapData } from "@/types";
-import { INSTANCE_STATUS, INSTANCE_STATUS_CODE } from "@/types/const";
+import { INSTANCE_STATUS, INSTANCE_STATUS_CODE, TYPE_UNIVERSAL } from "@/types/const";
 import { message, Modal } from "ant-design-vue";
 import { computed, h, onMounted, onUnmounted, ref, type Ref } from "vue";
 
-export const TYPE_UNIVERSAL = "universal";
+export { TYPE_UNIVERSAL } from "@/types/const";
 export const TYPE_WEB_SHELL = "universal/web_shell";
 export const TYPE_MINECRAFT_MCDR = "universal/mcdr";
 export const TYPE_MINECRAFT_JAVA = "minecraft/java";
