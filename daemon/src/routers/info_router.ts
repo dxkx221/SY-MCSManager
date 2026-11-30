@@ -34,6 +34,7 @@ routerApp.on("info/overview", async (ctx) => {
 
   const info = {
     version: daemonVersion,
+    dockerProxyConfigVersion: 1,
     process: {
       cpu: process.cpuUsage().system,
       memory: process.memoryUsage().heapUsed,

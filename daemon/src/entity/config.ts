@@ -1,5 +1,6 @@
 import { v4 } from "uuid";
 import StorageSubsystem from "../common/system_storage";
+import { DockerProxyConfig } from "./docker_proxy_config";
 
 function builderPassword() {
   const a = `${v4().replace(/\-/gim, "")}`;
@@ -45,6 +46,10 @@ class Config {
 
   public whiteListPanelIp = false;
   public whiteListPanelIps = ["127.0.0.1", "::1"];
+
+  public dockerProxy = new DockerProxyConfig();
+  // Local operator only. An empty list disables all proxy API requests.
+  public dockerProxyApiAllowedOrigins: string[] = [];
 
   ssl = false;
   sslPemPath = "";

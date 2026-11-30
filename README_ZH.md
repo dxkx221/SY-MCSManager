@@ -118,6 +118,14 @@ docker compose -f compose.community.yml up -d --build
 
 发布包中会包含 `docker-compose.yml`、`dockerfile/release-web.dockerfile` 和 `dockerfile/release-daemon.dockerfile`。
 
+### Docker 容器代理
+
+管理员可在「设置 → Docker 代理」为节点设置默认代理，或为一台 Docker 实例设置覆盖。关闭实例的覆盖时，它会继承节点的默认代理。保存后，配置在下次创建容器时生效，通常是停止后重新启动实例。实例 Docker 环境变量中已明确配置的代理变量优先。这里设置的是容器程序的出站代理，不用于 Daemon 拉取镜像；容器程序需支持对应的代理协议和环境变量。
+
+可手动填写代理地址，或使用允许的 HTTPS API 动态获取地址。启用 API 模式前，在各节点的 Daemon `data/Config/global.json` 中添加 `"dockerProxyApiAllowedOrigins": ["https://proxy.example.com"]`，并重启 Daemon；白名单应填写经运维确认的 HTTPS 来源（协议、域名及非默认端口），不包含路径或查询参数。如果已启用的动态代理无法解析，实例启动会报错，避免直接联网。旧节点需要升级至支持该功能的 Daemon。
+
+启用代理认证后，代理凭据作为环境变量传入容器，因此容器内程序可以读取。节点默认代理请使用允许同节点实例共享的专用代理账号。
+
 ## 目录结构
 
 ```text
