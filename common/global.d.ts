@@ -74,6 +74,31 @@ declare global {
     usingInstances: string[];
   }
 
+  interface IGlobalInstanceDockerProxyConfig {
+    enabled?: boolean;
+    source?: "manual" | "api";
+    protocol?: "http" | "https" | "socks4" | "socks4a" | "socks5" | "socks5h";
+    host?: string;
+    port?: number;
+    authEnabled?: boolean;
+    username?: string;
+    password?: string;
+    noProxy?: string;
+    apiUrl?: string;
+    apiMethod?: "GET" | "POST";
+    apiParams?: string;
+    apiFieldPath?: string;
+  }
+
+  type IGlobalDockerProxyPublicConfig = Omit<
+    IGlobalInstanceDockerProxyConfig,
+    "password" | "apiUrl" | "apiParams"
+  > & {
+    hasPassword: boolean;
+    hasApiUrl: boolean;
+    hasApiParams: boolean;
+  };
+
   interface IGlobalInstanceDockerConfig {
     /** Docker image for update command; empty = not used */
     updateCommandImage?: string;

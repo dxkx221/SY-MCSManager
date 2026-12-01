@@ -30,10 +30,16 @@ import {
   PlusOutlined,
   ProjectOutlined,
   QuestionCircleOutlined,
-  ShopOutlined
+  ShopOutlined,
+  SwapOutlined
 } from "@ant-design/icons-vue";
 import { Modal, message, notification } from "ant-design-vue";
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from "vue";
+
+const DockerProxySettings = defineAsyncComponent({
+  loader: () => import("@/widgets/DockerProxySettings.vue"),
+  loadingComponent: Loading
+});
 
 defineProps<{
   card: LayoutCard;
@@ -168,6 +174,11 @@ const menus = arrayFilter<SettingsMenuItem>([
     title: t("TXT_CODE_SSO_TAB_TITLE"),
     key: "sso",
     icon: ApiOutlined
+  },
+  {
+    title: t("TXT_CODE_DOCKER_PROXY_UI_TITLE"),
+    key: "dockerProxy",
+    icon: SwapOutlined
   },
   {
     title: t("TXT_CODE_46cb40d5"),
@@ -526,6 +537,7 @@ onMounted(async () => {
       leftMenusPanelRef.value?.setActiveKey("announcement");
     }
     const tab = router.currentRoute.value.query.tab;
+    if (tab === "dockerProxy") leftMenusPanelRef.value?.setActiveKey("dockerProxy");
     if (tab === "redeem" || tab === "redeemGroups" || tab === "plans") {
       initialRedeemTab.value = tab === "redeem" ? "codes" : tab === "redeemGroups" ? "batches" : undefined;
       leftMenusPanelRef.value?.setActiveKey("plans");
@@ -1211,6 +1223,12 @@ onUnmounted(() => {
                   </div>
                 </a-form>
               </div>
+            </div>
+          </template>
+
+          <template #dockerProxy>
+            <div class="content-box" :style="{ maxHeight: card.height }">
+              <DockerProxySettings />
             </div>
           </template>
 

@@ -15,6 +15,7 @@ import Instance, {
 import InstanceConfig from "../entity/instance/Instance_config";
 import { $t } from "../i18n";
 import { sleep } from "../utils/sleep";
+import { deleteInstanceProxyConfig } from "./docker_proxy_service";
 import logger from "./log";
 import InstanceControl from "./system_instance_control";
 import takeoverContainer from "./takeover_container";
@@ -218,6 +219,7 @@ class InstanceSubsystem extends EventEmitter {
     const instance = this.getInstance(instanceUuid);
     if (instance) {
       if (instance.status() !== Instance.STATUS_STOP) throw new Error($t("TXT_CODE_fb547313"));
+      deleteInstanceProxyConfig(instanceUuid);
       instance.destroy();
       this.instances.delete(instanceUuid);
       StorageSubsystem.delete("InstanceConfig", instanceUuid);

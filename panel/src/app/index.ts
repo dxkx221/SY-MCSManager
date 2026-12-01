@@ -10,6 +10,7 @@ import mailService from "./service/mail_service";
 mailService.startCleanup();
 
 import serviceRouter from "./routers/daemon_router";
+import dockerProxyRouter from "./routers/docker_proxy_router";
 import environmentRouter from "./routers/environment_router";
 import filemanager_router from "./routers/filemananger_router";
 import lowUserRouter from "./routers/general_user_router";
@@ -46,6 +47,7 @@ export function mountRouters(app: Koa<Koa.DefaultState, Koa.DefaultContext>) {
   apiRouter.use(settingsRouter.routes()).use(settingsRouter.allowedMethods());
   apiRouter.use(ssoRouter.routes()).use(ssoRouter.allowedMethods());
   apiRouter.use(environmentRouter.routes()).use(environmentRouter.allowedMethods());
+  apiRouter.use(dockerProxyRouter.routes()).use(dockerProxyRouter.allowedMethods());
   apiRouter.use(exchangeRouter.routes()).use(exchangeRouter.allowedMethods());
   apiRouter.use(redeemRouter.routes()).use(redeemRouter.allowedMethods());
   apiRouter.use(javaManagerRouter.routes()).use(javaManagerRouter.allowedMethods());

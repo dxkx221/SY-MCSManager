@@ -13,6 +13,7 @@ import { EventEmitter } from "stream";
 import { IInstanceProcess } from "../entity/instance/interface";
 import { $t } from "../i18n";
 import { AsyncTask } from "./async_task_service";
+import { buildDockerProxyEnv } from "./docker_proxy_service";
 import logger from "./log";
 import { NetworkLimitService } from "./network_limit_service";
 import InstanceSubsystem from "./system_instance";
@@ -449,7 +450,9 @@ export class SetupDockerContainer extends AsyncTask {
       }
     }
 
-    this.container = await docker.createContainer({
+    const configuredEnv = dockerConfig.env || [];
+    const env = await buildDockerProxyEnv(instance.instanceUuid, configuredEnv);
+    const createOptions: Docker.ContainerCreateOptions = {
       Entrypoint: entrypoint,
       Cmd: startCmd,
       name: containerName,
@@ -463,7 +466,7 @@ export class SetupDockerContainer extends AsyncTask {
       OpenStdin: true,
       StdinOnce: false,
       ExposedPorts: exposedPorts,
-      Env: dockerConfig?.env || [],
+      Env: env,
       User: dockerUser,
       Labels: {
         ...dockerConfig.labels
@@ -505,9 +508,20 @@ export class SetupDockerContainer extends AsyncTask {
             }
           }
         })
-    });
+    };
 
-    await this.container.start();
+    try {
+      this.container = await docker.createContainer(createOptions);
+      await this.container.start();
+    } catch (error) {
+      // Docker or an OCI runtime can echo the container configuration in an error.
+      if (env === configuredEnv) throw error;
+      await this.container?.remove().catch(() => {});
+      logger.warn(
+        `[SetupDockerContainer] Docker create/start failed for instance ${instance.instanceUuid}`
+      );
+      throw new StartupDockerProcessError($t("TXT_CODE_6a365d01"));
+    }
 
     // Apply bandwidth limits if configured
     if (dockerConfig && (dockerConfig.uploadSpeedLimit || dockerConfig.downloadSpeedLimit)) {
