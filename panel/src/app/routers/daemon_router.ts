@@ -2,11 +2,20 @@ import Router from "@koa/router";
 import { ROLE } from "../entity/user";
 import permission from "../middleware/permission";
 import validator from "../middleware/validator";
+import { hideLegacyManagedEnv } from "../service/docker_proxy_legacy";
 import { operationLogger } from "../service/operation_logger";
 import RemoteRequest from "../service/remote_command";
 import RemoteServiceSubsystem from "../service/remote_service";
 
 const router = new Router({ prefix: "/service" });
+
+function hideManagedInstanceEnvironments(daemonId: string, instances: any[]) {
+  for (const instance of instances) {
+    if (instance?.config) {
+      instance.config = hideLegacyManagedEnv(daemonId, instance.instanceUuid, instance.config);
+    }
+  }
+}
 
 // [Top-level Permission]
 // Get the list of remote services
@@ -56,6 +65,7 @@ router.get(
         tag: tagList.length > 0 ? tagList : null
       }
     });
+    hideManagedInstanceEnvironments(daemonId, result.data || []);
     ctx.body = result;
   }
 );
@@ -85,6 +95,7 @@ router.get(
               status
             }
           });
+          hideManagedInstanceEnvironments(remoteService.uuid, instanceResult.data || []);
           result[remoteService.uuid] = {
             instances: instanceResult.data || [],
             maxPage: instanceResult.maxPage || 1,
@@ -134,6 +145,7 @@ router.get("/remote_services", permission({ level: ROLE.ADMIN }), async (ctx) =>
     } catch (err) {
       // ignore request errors
     }
+    hideManagedInstanceEnvironments(remoteService.uuid, instancesInfo);
     // send remote command if connection is available
     result.push({
       uuid: remoteService.uuid,

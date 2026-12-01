@@ -9,6 +9,7 @@ import RemoteServiceSubsystem from "../service/remote_service";
 import userSystem from "../service/user_service";
 import { systemConfig } from "../setting";
 import collaborationService from "./collaboration_service";
+import { hideLegacyManagedEnv } from "./docker_proxy_legacy";
 
 export enum INSTANCE_STATUS {
   BUSY = -1,
@@ -154,6 +155,7 @@ export async function getInstancesByUuid(
             const iterator = entry.item;
             const instancesInfo = infoMap.get(iterator.instanceUuid);
             if (!instancesInfo || !instancesInfo.config) continue;
+            const config = hideLegacyManagedEnv(daemonId, iterator.instanceUuid, instancesInfo.config);
             slots[entry.index] = {
               // 安全：不再向浏览器下发节点真实地址（ip:port）。
               // 这个字段会随 /api/auth 返回给任意登录用户，等于把全部节点拓扑公开。
@@ -172,7 +174,7 @@ export async function getInstancesByUuid(
               stopCommand: instancesInfo.config.stopCommand,
               type: instancesInfo.config.type,
               processType: instancesInfo.config.processType,
-              docker: instancesInfo.config.docker || {},
+              docker: config.docker || {},
               info: instancesInfo.info || {},
               collaborationRole: iterator.collaborationRole,
               collaborationPermissions: iterator.collaborationPermissions,

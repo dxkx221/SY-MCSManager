@@ -7,8 +7,16 @@ import { ROLE } from "../entity/user";
 import { $t } from "../i18n";
 import permission from "../middleware/permission";
 import validator from "../middleware/validator";
-import { multiOperationForwarding } from "../service/instance_service";
 import collaborationService from "../service/collaboration_service";
+import {
+  hideLegacyManagedEnv,
+  isPanelManagedDockerProxy,
+  prepareLegacyDockerProxy,
+  preserveLegacyManagedEnv,
+  removeLegacyProxyConfig,
+  withLegacyProxyLock
+} from "../service/docker_proxy_legacy";
+import { multiOperationForwarding } from "../service/instance_service";
 import { logger } from "../service/log";
 import { operationLogger } from "../service/operation_logger";
 import { getUserUuid } from "../service/passport_service";
@@ -20,6 +28,26 @@ import userSystem from "../service/user_service";
 import { systemConfig } from "../setting";
 
 const router = new Router({ prefix: "/instance" });
+
+async function prepareProxyBatch(daemonId: string, instanceUuids: string[]) {
+  const prepared: string[] = [];
+  for (let index = 0; index < instanceUuids.length; index += 8) {
+    const batch = instanceUuids.slice(index, index + 8);
+    const results = await Promise.all(
+      batch.map(async (uuid) => {
+        try {
+          await prepareLegacyDockerProxy(daemonId, uuid);
+          return uuid;
+        } catch {
+          logger.warn("Docker proxy preparation failed for a batch instance");
+          return undefined;
+        }
+      })
+    );
+    for (const uuid of results) if (uuid !== undefined) prepared.push(uuid);
+  }
+  return prepared;
+}
 
 /**
  * 拒绝把实例工作目录设置成磁盘根目录。
@@ -59,6 +87,7 @@ router.get(
       const result = await new RemoteRequest(remoteService).request("instance/detail", {
         instanceUuid
       });
+      if (result?.config) result.config = hideLegacyManagedEnv(daemonId, instanceUuid, result.config);
       const member = collaborationService.getInstanceMember(getUserUuid(ctx), daemonId, instanceUuid);
       if (member) {
         result.collaborationRole = member.role;
@@ -162,10 +191,12 @@ router.put(
       const config = ctx.request.body;
       assertInstanceCwdSafe(config);
       const remoteService = RemoteServiceSubsystem.getInstance(daemonId);
-      const result = await new RemoteRequest(remoteService).request("instance/update", {
-        instanceUuid,
-        config
-      });
+      const result = await withLegacyProxyLock(daemonId, instanceUuid, async () =>
+        new RemoteRequest(remoteService).request("instance/update", {
+          instanceUuid,
+          config: await preserveLegacyManagedEnv(daemonId, instanceUuid, config)
+        })
+      );
       operationLogger.log("instance_config_change", {
         daemon_id: daemonId,
         instance_id: instanceUuid,
@@ -202,6 +233,23 @@ router.delete(
         instanceUuids,
         deleteFile
       });
+      if (isPanelManagedDockerProxy(daemonId) && instanceUuids.length) {
+        try {
+          // Older Daemons may report an instance even if deletion failed.
+          const remaining = await new RemoteRequest(remoteService).request<{ instanceUuid: string }[]>(
+            "instance/section",
+            { instanceUuids }
+          );
+          const remainingIds = new Set(remaining.map(({ instanceUuid }) => instanceUuid));
+          await Promise.all(
+            instanceUuids.filter((uuid: string) => !remainingIds.has(uuid)).map((uuid: string) =>
+              removeLegacyProxyConfig(daemonId, uuid)
+            )
+          );
+        } catch {
+          logger.warn("Could not confirm cleanup of legacy Docker proxy configuration");
+        }
+      }
       result.instances.forEach((e: { instanceUuid: string; nickname: string }) => {
         operationLogger.log(
           "instance_delete",
@@ -229,12 +277,13 @@ router.post("/multi_open", permission({ level: ROLE.ADMIN }), async (ctx) => {
     const instances = ctx.request.body;
     multiOperationForwarding(instances, async (daemonId: string, instanceUuids: string[]) => {
       const remoteService = RemoteServiceSubsystem.getInstance(daemonId);
-      new RemoteRequest(remoteService)
-        .request("instance/open", {
-          instanceUuids
+      prepareProxyBatch(daemonId, instanceUuids)
+        .then((prepared) => {
+          if (!prepared.length) return;
+          return new RemoteRequest(remoteService).request("instance/open", { instanceUuids: prepared });
         })
         .then((e) => {
-          e.instances.forEach((instance: { instanceUuid: string; nickname: string }) => {
+          e?.instances.forEach((instance: { instanceUuid: string; nickname: string }) => {
             operationLogger.log("instance_start", {
               daemon_id: daemonId,
               instance_id: instance.instanceUuid,
@@ -317,10 +366,13 @@ router.post("/multi_restart", permission({ level: ROLE.ADMIN }), async (ctx) => 
     const instances = ctx.request.body;
     multiOperationForwarding(instances, async (daemonId: string, instanceUuids: string[]) => {
       const remoteService = RemoteServiceSubsystem.getInstance(daemonId);
-      new RemoteRequest(remoteService)
-        .request("instance/restart", { instanceUuids })
+      prepareProxyBatch(daemonId, instanceUuids)
+        .then((prepared) => {
+          if (!prepared.length) return;
+          return new RemoteRequest(remoteService).request("instance/restart", { instanceUuids: prepared });
+        })
         .then((e) => {
-          e.instances.forEach((instance: { instanceUuid: string; nickname: string }) => {
+          e?.instances.forEach((instance: { instanceUuid: string; nickname: string }) => {
             operationLogger.log("instance_restart", {
               daemon_id: daemonId,
               instance_id: instance.instanceUuid,
@@ -368,9 +420,9 @@ router.post("/multi_extend_expire", permission({ level: ROLE.ADMIN }), async (ct
         currentEndTime && Number.isFinite(currentEndTime) && currentEndTime > Date.now()
           ? currentEndTime
           : Date.now();
-      config.endTime = baseTime + extendMs;
-      await remoteRequest.request("instance/update", { instanceUuid, config });
-      results.push({ daemonId, instanceUuid, endTime: config.endTime });
+      const endTime = baseTime + extendMs;
+      await remoteRequest.request("instance/update", { instanceUuid, config: { endTime } });
+      results.push({ daemonId, instanceUuid, endTime });
     }
 
     ctx.body = true;
