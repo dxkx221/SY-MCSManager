@@ -5,6 +5,11 @@ import { $t } from "../i18n";
 import { speedLimit } from "../middleware/limit";
 import permission from "../middleware/permission";
 import validator from "../middleware/validator";
+import {
+  prepareLegacyDockerProxy,
+  preserveLegacyManagedEnv,
+  withLegacyProxyLock
+} from "../service/docker_proxy_legacy";
 import { checkInstanceAdvancedParams, getAppMarketList } from "../service/instance_service";
 import { operationLogger } from "../service/operation_logger";
 import { getUserPermission, getUserUuid } from "../service/passport_service";
@@ -81,6 +86,7 @@ router.all(
       const daemonId = String(ctx.query.daemonId);
       const instanceUuid = String(ctx.query.uuid);
       const remoteService = RemoteServiceSubsystem.getInstance(daemonId);
+      await prepareLegacyDockerProxy(daemonId, instanceUuid);
       const result = await new RemoteRequest(remoteService).request("instance/open", {
         instanceUuids: [instanceUuid]
       });
@@ -165,6 +171,7 @@ router.all(
       const daemonId = String(ctx.query.daemonId);
       const instanceUuid = String(ctx.query.uuid);
       const remoteService = RemoteServiceSubsystem.getInstance(daemonId);
+      await prepareLegacyDockerProxy(daemonId, instanceUuid);
       const result = await new RemoteRequest(remoteService).request("instance/restart", {
         instanceUuids: [instanceUuid]
       });
@@ -404,8 +411,8 @@ router.put(
     try {
       // Here is the low-privileged user configuration setting interface,
       // in order to prevent data injection, a layer of filtering must be performed
-      const daemonId = toText(ctx.query.daemonId);
-      const instanceUuid = toText(ctx.query.uuid);
+      const daemonId = String(ctx.query.daemonId);
+      const instanceUuid = String(ctx.query.uuid);
       const config = ctx.request.body;
 
       let instanceTags: string[] | null = null;
@@ -461,31 +468,31 @@ router.put(
       const ie = !isEmpty(config.ie) ? toText(config?.ie) : null;
       const fileCode = toText(config.fileCode);
       const stopCommand = config.stopCommand ? toText(config.stopCommand) : null;
-      const remoteService = RemoteServiceSubsystem.getInstance(daemonId || "");
+      const remoteService = RemoteServiceSubsystem.getInstance(daemonId);
       const isTopPermission = isTopPermissionByUuid(getUserUuid(ctx));
 
-      let advancedConfig = {};
-      advancedConfig = checkInstanceAdvancedParams(config, isTopPermission);
-
-      await new RemoteRequest(remoteService).request("instance/update", {
-        instanceUuid,
-        config: {
-          pingConfig: !isEmpty(config.pingConfig) ? pingConfig : null,
-          eventTask: !isEmpty(config.eventTask) ? eventTask : null,
-          terminalOption: !isEmpty(config.terminalOption) ? terminalOption : null,
-          extraServiceConfig: !isEmpty(config.extraServiceConfig) ? extraServiceConfig : null,
-          crlf,
-          oe,
-          ie,
-          stopCommand,
-          rconIp,
-          rconPort,
-          rconPassword,
-          enableRcon,
-          tag: instanceTags,
-          fileCode,
-          ...advancedConfig
-        }
+      const advancedConfig = checkInstanceAdvancedParams(config, isTopPermission);
+      await withLegacyProxyLock(daemonId, instanceUuid, async () => {
+        await new RemoteRequest(remoteService).request("instance/update", {
+          instanceUuid,
+          config: {
+            pingConfig: !isEmpty(config.pingConfig) ? pingConfig : null,
+            eventTask: !isEmpty(config.eventTask) ? eventTask : null,
+            terminalOption: !isEmpty(config.terminalOption) ? terminalOption : null,
+            extraServiceConfig: !isEmpty(config.extraServiceConfig) ? extraServiceConfig : null,
+            crlf,
+            oe,
+            ie,
+            stopCommand,
+            rconIp,
+            rconPort,
+            rconPassword,
+            enableRcon,
+            tag: instanceTags,
+            fileCode,
+            ...(await preserveLegacyManagedEnv(daemonId, instanceUuid, advancedConfig))
+          }
+        });
       });
       ctx.body = true;
     } catch (err) {

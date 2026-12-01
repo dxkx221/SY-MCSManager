@@ -1,38 +1,55 @@
 <script setup lang="ts">
 import { t } from "@/lang/i18n";
-import {
-  getDockerProxy,
-  previewDockerProxy,
-  saveDockerProxy,
-  type DockerProxyTarget
-} from "@/services/apis/dockerProxy";
-import { scrubBackendAddress } from "@/tools/validator";
-import { message } from "ant-design-vue";
+import { previewDockerProxy, type DockerProxyTarget } from "@/services/apis/dockerProxy";
 import { isAxiosError } from "axios";
 import english from "@languages/en_US.json";
 import chinese from "@languages/zh_CN.json";
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 
-const props = defineProps<{ target: DockerProxyTarget }>();
+type SaveKind = "connection" | "auth";
+const props = defineProps<{
+  previewNode?: { label: string; target: DockerProxyTarget };
+  targetCount: number;
+  disabled: boolean;
+  previewing: boolean;
+}>();
+const emit = defineEmits<{
+  save: [kind: SaveKind, patch: IGlobalInstanceDockerProxyConfig];
+  "update:previewing": [value: boolean];
+}>();
 
 const protocols = ["http", "https", "socks4", "socks4a", "socks5", "socks5h"].map((value) => ({
   label: value.toUpperCase(),
   value
 }));
 const methods = ["GET", "POST"].map((value) => ({ label: value, value }));
+const templates = computed(() => [
+  { value: "tunnel-manual", label: t("TXT_CODE_DOCKER_PROXY_UI_TEMPLATE_MANUAL") },
+  { value: "longterm-api", label: t("TXT_CODE_DOCKER_PROXY_UI_TEMPLATE_API") }
+]);
 
-const form = ref<Required<IGlobalDockerProxyPublicConfig>>();
+const form = ref<Required<IGlobalDockerProxyPublicConfig>>({
+  enabled: false,
+  source: "manual",
+  protocol: "http",
+  host: "",
+  port: 0,
+  authEnabled: false,
+  username: "",
+  noProxy: "",
+  apiMethod: "GET",
+  apiFieldPath: "",
+  hasPassword: false,
+  hasApiUrl: false,
+  hasApiParams: false
+});
 const password = ref("");
 const apiUrl = ref("");
 const apiParams = ref("");
 const clearPassword = ref(false);
 const clearApiUrl = ref(false);
 const clearApiParams = ref(false);
-const loading = ref(false);
-const saving = ref(false);
-const previewing = ref(false);
 const paths = ref<string[]>([]);
-const loadError = ref("");
 const saveError = ref("");
 const previewMessage = ref("");
 const controller = new AbortController();
@@ -57,7 +74,23 @@ function safeApiError(error: unknown) {
   if (key) return t(key);
 }
 
-function setForm(config: IGlobalDockerProxyPublicConfig) {
+function clearSecrets(kind: SaveKind) {
+  if (kind === "auth") {
+    if (clearPassword.value || password.value) form.value.hasPassword = !clearPassword.value;
+    password.value = "";
+    clearPassword.value = false;
+  } else {
+    if (form.value.source !== "api") return;
+    if (clearApiUrl.value || apiUrl.value) form.value.hasApiUrl = !clearApiUrl.value;
+    if (clearApiParams.value || apiParams.value) form.value.hasApiParams = !clearApiParams.value;
+    apiUrl.value = "";
+    apiParams.value = "";
+    clearApiUrl.value = false;
+    clearApiParams.value = false;
+  }
+}
+
+function load(config: IGlobalDockerProxyPublicConfig) {
   form.value = {
     enabled: config.enabled === true,
     source: config.source ?? "manual",
@@ -79,25 +112,28 @@ function setForm(config: IGlobalDockerProxyPublicConfig) {
   clearPassword.value = false;
   clearApiUrl.value = false;
   clearApiParams.value = false;
+  saveError.value = "";
+  paths.value = [];
+  previewMessage.value = "";
 }
 
-async function load() {
-  loading.value = true;
-  loadError.value = "";
-  try {
-    const config = await getDockerProxy(props.target, controller.signal);
-    if (!config) throw new Error("Missing proxy configuration");
-    if (!controller.signal.aborted) setForm(config);
-  } catch (error) {
-    if (controller.signal.aborted) return;
-    // GET accepts only the target identifiers. Preserve the server's upgrade message.
-    const detail = responseErrorDetail(error);
-    loadError.value =
-      typeof detail === "string"
-        ? scrubBackendAddress(detail)
-        : t("TXT_CODE_DOCKER_PROXY_UI_LOAD_ERROR");
-  } finally {
-    loading.value = false;
+function applyTemplate(template: unknown) {
+  if (template === "tunnel-manual") {
+    Object.assign(form.value, {
+      source: "manual",
+      protocol: "http",
+      port: 25285,
+      authEnabled: true
+    });
+  } else if (template === "longterm-api") {
+    Object.assign(form.value, {
+      source: "api",
+      protocol: "http",
+      apiMethod: "GET",
+      apiFieldPath: ""
+    });
+    apiUrl.value = "https://longterm.proxy.qg.net/query";
+    clearApiUrl.value = false;
   }
 }
 
@@ -120,59 +156,57 @@ function isHttpsUrl(value: string) {
   }
 }
 
-async function save() {
-  if (!form.value || saving.value || previewing.value) return;
+function submit(kind: SaveKind) {
+  if (props.disabled || props.previewing || !props.targetCount) return;
   saveError.value = "";
-  const { hasPassword, hasApiUrl, hasApiParams, ...config } = form.value;
-  config.host = config.host.trim();
-  config.port = config.port || 0;
-  config.apiFieldPath = config.apiFieldPath.trim();
-  const url = apiUrl.value.trim();
+  if (kind === "auth") {
+    emit("save", kind, {
+      authEnabled: form.value.authEnabled,
+      username: form.value.username,
+      password: clearPassword.value ? "" : password.value || undefined
+    });
+    return;
+  }
 
+  const { enabled, source, protocol, port, noProxy, apiMethod } = form.value;
+  const host = form.value.host.trim();
+  const url = apiUrl.value.trim();
   if (
-    config.enabled &&
-    config.source === "manual" &&
-    (!config.host || !Number.isInteger(config.port) || config.port < 1 || config.port > 65535)
+    enabled &&
+    source === "manual" &&
+    (!host || !Number.isInteger(port) || port < 1 || port > 65535)
   ) {
     saveError.value = t("TXT_CODE_DOCKER_PROXY_UI_MANUAL_REQUIRED");
     return;
   }
-  if (
-    (!clearApiUrl.value && url && !isHttpsUrl(url)) ||
-    (config.enabled && config.source === "api" && (clearApiUrl.value || (!url && !hasApiUrl)))
-  ) {
+  if (source === "api" && !clearApiUrl.value && url && !isHttpsUrl(url)) {
     saveError.value = t("TXT_CODE_DOCKER_PROXY_UI_HTTPS_REQUIRED");
     return;
   }
-
-  const data: IGlobalInstanceDockerProxyConfig = config;
-  if (clearPassword.value) data.password = "";
-  else if (password.value) data.password = password.value;
-  if (clearApiUrl.value) data.apiUrl = "";
-  else if (url) data.apiUrl = url;
-  if (clearApiParams.value) data.apiParams = "";
-  else if (apiParams.value) data.apiParams = apiParams.value;
-
-  saving.value = true;
-  try {
-    const saved = await saveDockerProxy(props.target, data);
-    if (!saved) throw new Error("Missing saved proxy configuration");
-    if (!controller.signal.aborted) {
-      setForm(saved);
-      message.success(t("TXT_CODE_a7907771"));
-    }
-  } catch (error) {
-    // Do not report request errors that could carry a copy of the secret payload.
-    if (!controller.signal.aborted) {
-      saveError.value = safeApiError(error) ?? t("TXT_CODE_DOCKER_PROXY_UI_SAVE_ERROR");
-    }
-  } finally {
-    saving.value = false;
-  }
+  emit("save", kind, {
+    enabled,
+    source,
+    protocol,
+    host,
+    port,
+    noProxy,
+    ...(source === "api"
+      ? {
+          apiMethod,
+          apiFieldPath: form.value.apiFieldPath.trim(),
+          ...(clearApiUrl.value ? { apiUrl: "" } : url ? { apiUrl: url } : {}),
+          ...(clearApiParams.value
+            ? { apiParams: "" }
+            : apiParams.value
+              ? { apiParams: apiParams.value }
+              : {})
+        }
+      : {})
+  });
 }
 
 async function preview() {
-  if (!form.value || saving.value || previewing.value) return;
+  if (!props.previewNode || props.disabled || props.previewing) return;
   const url = apiUrl.value.trim();
   paths.value = [];
   if (!isHttpsUrl(url) || clearApiUrl.value) {
@@ -181,10 +215,10 @@ async function preview() {
   }
 
   previewMessage.value = "";
-  previewing.value = true;
+  emit("update:previewing", true);
   try {
     const result = await previewDockerProxy(
-      props.target.daemonId,
+      props.previewNode.target.daemonId,
       {
         apiUrl: url,
         apiMethod: form.value.apiMethod,
@@ -199,37 +233,46 @@ async function preview() {
     if (!controller.signal.aborted)
       previewMessage.value = safeApiError(error) ?? t("TXT_CODE_DOCKER_PROXY_UI_PREVIEW_ERROR");
   } finally {
-    previewing.value = false;
+    emit("update:previewing", false);
   }
 }
 
-watch([apiUrl, apiParams, clearApiUrl, clearApiParams, () => form.value?.apiMethod], () => {
-  paths.value = [];
-  previewMessage.value = "";
-});
-onMounted(load);
+watch(
+  [
+    apiUrl,
+    apiParams,
+    clearApiUrl,
+    clearApiParams,
+    () => form.value.apiMethod,
+    () => props.previewNode
+  ],
+  () => {
+    paths.value = [];
+    previewMessage.value = "";
+  }
+);
 onBeforeUnmount(() => controller.abort());
+defineExpose({ load, clearSecrets, submit, saveError });
 </script>
 
 <template>
-  <a-spin v-if="loading" />
-  <div v-else-if="loadError" class="docker-proxy-editor-error">
-    <a-alert type="error" show-icon :message="loadError" />
-    <a-button size="large" @click="load">{{ t("TXT_CODE_DOCKER_PROXY_UI_RETRY") }}</a-button>
-  </div>
-
-  <a-form
-    v-else-if="form"
-    :model="form"
-    layout="vertical"
-    autocomplete="off"
-    :disabled="saving || previewing"
-    @finish="save"
-  >
-    <a-divider />
+  <a-form :model="form" layout="vertical" autocomplete="off" :disabled="disabled || previewing">
+    <a-form-item
+      :label="t('TXT_CODE_DOCKER_PROXY_UI_TEMPLATE')"
+      :extra="t('TXT_CODE_DOCKER_PROXY_UI_TEMPLATE_HINT')"
+      html-for="docker-proxy-template"
+    >
+      <a-select
+        id="docker-proxy-template"
+        :placeholder="t('TXT_CODE_DOCKER_PROXY_UI_TEMPLATE_CUSTOM')"
+        :options="templates"
+        size="large"
+        @select="applyTemplate"
+      />
+    </a-form-item>
     <a-form-item
       :label="t('TXT_CODE_DOCKER_PROXY_UI_ENABLED')"
-      :extra="target.uuid ? t('TXT_CODE_DOCKER_PROXY_UI_INHERIT_HINT') : undefined"
+      :extra="t('TXT_CODE_DOCKER_PROXY_UI_INHERIT_HINT')"
       html-for="docker-proxy-enabled"
     >
       <a-switch id="docker-proxy-enabled" v-model:checked="form.enabled" />
@@ -277,13 +320,14 @@ onBeforeUnmount(() => controller.abort());
         <a-input-password
           id="docker-proxy-api-url"
           v-model:value="apiUrl"
-          :disabled="clearApiUrl || saving || previewing"
+          :disabled="clearApiUrl || disabled || previewing"
           :placeholder="form.hasApiUrl ? t('TXT_CODE_DOCKER_PROXY_UI_KEEP_SAVED') : 'https://'"
           :maxlength="2048"
           autocomplete="new-password"
+          :visibility-toggle="false"
           size="large"
         />
-        <a-checkbox v-if="form.hasApiUrl" v-model:checked="clearApiUrl" class="docker-proxy-clear">
+        <a-checkbox v-model:checked="clearApiUrl" class="docker-proxy-clear">
           {{ t("TXT_CODE_DOCKER_PROXY_UI_CLEAR_URL") }}
         </a-checkbox>
       </a-form-item>
@@ -307,19 +351,16 @@ onBeforeUnmount(() => controller.abort());
           <a-input-password
             id="docker-proxy-api-params"
             v-model:value="apiParams"
-            :disabled="clearApiParams || saving || previewing"
+            :disabled="clearApiParams || disabled || previewing"
             :placeholder="
               form.hasApiParams ? t('TXT_CODE_DOCKER_PROXY_UI_KEEP_SAVED') : 'key=value&other=value'
             "
             :maxlength="8192"
             autocomplete="new-password"
+            :visibility-toggle="false"
             size="large"
           />
-          <a-checkbox
-            v-if="form.hasApiParams"
-            v-model:checked="clearApiParams"
-            class="docker-proxy-clear"
-          >
+          <a-checkbox v-model:checked="clearApiParams" class="docker-proxy-clear">
             {{ t("TXT_CODE_DOCKER_PROXY_UI_CLEAR_PARAMS") }}
           </a-checkbox>
         </a-form-item>
@@ -342,10 +383,17 @@ onBeforeUnmount(() => controller.abort());
       </a-form-item>
 
       <div class="docker-proxy-preview">
+        <a-typography-text type="secondary" class="docker-proxy-preview-target">
+          {{
+            previewNode
+              ? t("TXT_CODE_DOCKER_PROXY_UI_PREVIEW_NODE", { node: previewNode.label })
+              : t("TXT_CODE_DOCKER_PROXY_UI_PREVIEW_SELECT")
+          }}
+        </a-typography-text>
         <a-button
           size="large"
           :loading="previewing"
-          :disabled="saving || clearApiUrl"
+          :disabled="disabled || clearApiUrl || !previewNode"
           @click="preview"
         >
           {{ t("TXT_CODE_DOCKER_PROXY_UI_PREVIEW") }}
@@ -366,7 +414,10 @@ onBeforeUnmount(() => controller.abort());
     <a-form-item :label="t('TXT_CODE_DOCKER_PROXY_UI_AUTH')" html-for="docker-proxy-auth">
       <a-switch id="docker-proxy-auth" v-model:checked="form.authEnabled" />
     </a-form-item>
-    <div v-if="form.authEnabled || form.hasPassword" class="docker-proxy-fields">
+    <div
+      v-if="form.authEnabled || form.hasPassword || !!password || clearPassword"
+      class="docker-proxy-fields"
+    >
       <a-form-item :label="t('TXT_CODE_DOCKER_PROXY_UI_USERNAME')" html-for="docker-proxy-username">
         <a-input
           id="docker-proxy-username"
@@ -379,17 +430,14 @@ onBeforeUnmount(() => controller.abort());
         <a-input-password
           id="docker-proxy-password"
           v-model:value="password"
-          :disabled="clearPassword || saving || previewing"
+          :disabled="clearPassword || disabled || previewing"
           :placeholder="form.hasPassword ? t('TXT_CODE_DOCKER_PROXY_UI_KEEP_SAVED') : undefined"
           :maxlength="1024"
           autocomplete="new-password"
+          :visibility-toggle="false"
           size="large"
         />
-        <a-checkbox
-          v-if="form.hasPassword"
-          v-model:checked="clearPassword"
-          class="docker-proxy-clear"
-        >
+        <a-checkbox v-model:checked="clearPassword" class="docker-proxy-clear">
           {{ t("TXT_CODE_DOCKER_PROXY_UI_CLEAR_PASSWORD") }}
         </a-checkbox>
       </a-form-item>
@@ -407,23 +455,6 @@ onBeforeUnmount(() => controller.abort());
         size="large"
       />
     </a-form-item>
-
-    <a-alert
-      v-if="saveError"
-      class="docker-proxy-save-error"
-      type="error"
-      show-icon
-      :message="saveError"
-    />
-    <a-button
-      type="primary"
-      html-type="submit"
-      size="large"
-      :loading="saving"
-      :disabled="previewing"
-    >
-      {{ t("TXT_CODE_abfe9512") }}
-    </a-button>
   </a-form>
 </template>
 
@@ -454,14 +485,8 @@ onBeforeUnmount(() => controller.abort());
   margin: 0;
 }
 
-.docker-proxy-save-error {
-  margin-bottom: 12px;
-}
-
-.docker-proxy-editor-error {
-  display: grid;
-  justify-items: start;
-  gap: 12px;
+.docker-proxy-preview-target {
+  flex-basis: 100%;
 }
 
 .ant-btn {

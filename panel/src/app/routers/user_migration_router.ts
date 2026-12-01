@@ -2,6 +2,7 @@ import Koa from "koa";
 import Router from "@koa/router";
 import { ROLE, User, UserPassWordType } from "../entity/user";
 import permission from "../middleware/permission";
+import { hideLegacyManagedEnv } from "../service/docker_proxy_legacy";
 import RemoteRequest from "../service/remote_command";
 import RemoteServiceSubsystem from "../service/remote_service";
 import userSystem from "../service/user_service";
@@ -67,7 +68,9 @@ router.get("/export", permission({ level: ROLE.ADMIN }), async (ctx: Koa.Paramet
         if (remote?.available) {
           const detail = await new RemoteRequest(remote).request<any>("instance/detail", { instanceUuid: item.instanceUuid });
           if (detail?.config) {
-            const exportedConfig: Record<string, any> = { ...detail.config };
+            const exportedConfig: Record<string, any> = {
+              ...hideLegacyManagedEnv(item.daemonId, item.instanceUuid, detail.config)
+            };
             // Use the destination node's normal per-instance directory when restoring.
             delete exportedConfig.cwd;
             config = exportedConfig;

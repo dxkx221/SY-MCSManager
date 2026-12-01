@@ -122,7 +122,9 @@ docker compose -f compose.community.yml up -d --build
 
 管理员可在「设置 → Docker 代理」为节点设置默认代理，或为一台 Docker 实例设置覆盖。关闭实例的覆盖时，它会继承节点的默认代理。保存后，配置在下次创建容器时生效，通常是停止后重新启动实例。实例 Docker 环境变量中已明确配置的代理变量优先。这里设置的是容器程序的出站代理，不用于 Daemon 拉取镜像；容器程序需支持对应的代理协议和环境变量。
 
-可手动填写代理地址，或使用允许的 HTTPS API 动态获取地址。启用 API 模式前，在各节点的 Daemon `data/Config/global.json` 中添加 `"dockerProxyApiAllowedOrigins": ["https://proxy.example.com"]`，并重启 Daemon；白名单应填写经运维确认的 HTTPS 来源（协议、域名及非默认端口），不包含路径或查询参数。如果已启用的动态代理无法解析，实例启动会报错，避免直接联网。旧节点需要升级至支持该功能的 Daemon。
+旧 Daemon 无需升级：Panel 保存配置，并在面板发起启动或重启时，通过旧节点已有的实例配置接口更新 Docker 环境变量。已经在 Panel 保存过代理配置的节点升级后会继续由 Panel 管理。由 Daemon 自行触发的自动启动、崩溃重启和计划任务仍使用节点上最后一次写入的环境变量。禁用代理后，请从面板重启实例以应用变更。
+
+可手动填写代理地址，或使用允许的 HTTPS API 动态获取地址。对于旧节点，在 **Panel 进程**设置 `MCSM_DOCKER_PROXY_API_ALLOWED_ORIGINS=https://proxy.example.com`（多个来源用逗号分隔），重启 Panel 后生效。对于支持原生代理配置的 SY Daemon，在节点的 `data/Config/global.json` 中设置 `"dockerProxyApiAllowedOrigins": ["https://proxy.example.com"]` 后重启节点。来源只包含 HTTPS 协议、域名及非默认端口。字段预览只返回 JSON 字段路径。如果已启用的动态代理无法解析，面板发起的启动会报错，避免直接联网。
 
 启用代理认证后，代理凭据作为环境变量传入容器，因此容器内程序可以读取。节点默认代理请使用允许同节点实例共享的专用代理账号。
 

@@ -6,6 +6,7 @@ import { $t } from "../i18n";
 import RemoteRequest from "../service/remote_command";
 import RemoteServiceSubsystem from "../service/remote_service";
 import user_service from "../service/user_service";
+import { hideLegacyManagedEnv } from "./docker_proxy_legacy";
 import { getInstancesByUuid, IAdvancedInstanceInfo } from "./instance_service";
 
 // A commercial platform for selling instances released by the MCSManager Dev Team.
@@ -257,12 +258,12 @@ export async function buyOrRenewInstance(
 
     await remoteRequest.request("instance/update", {
       instanceUuid: instance_id,
-      config: config
+      config: { endTime: config.endTime }
     });
 
     return {
       instance_id,
-      instance_config: config,
+      instance_config: hideLegacyManagedEnv(node_id, instance_id, config),
       expire: toNumber(config.endTime) || 0,
       username: "",
       password: "",
