@@ -102,6 +102,7 @@ export async function requestUseRedeem(
       isDelete
     },
     {
+      timeout: 15000,
       headers: {
         "X-Panel-Id": panelId,
         "X-Register-Code": registerCode

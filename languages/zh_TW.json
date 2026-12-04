@@ -3463,5 +3463,6 @@
   "TXT_CODE_FILTER_ANY_PERMISSION": "全部權限",
   "TXT_CODE_INSTANCE_LIST_STALE": "重新整理失敗，正在自動重試（目前顯示上次資料）",
   "TXT_CODE_USER_IMPORT_ACCOUNTS": "匯入帳號資料",
-  "TXT_CODE_USER_EXPORT_ACCOUNTS": "匯出帳號資料"
+  "TXT_CODE_USER_EXPORT_ACCOUNTS": "匯出帳號資料",
+  "TXT_CODE_MUTEX_BUSY": "伺服器正在處理其他操作，請稍後重試。"
 }

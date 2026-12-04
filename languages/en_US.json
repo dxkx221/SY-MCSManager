@@ -3942,5 +3942,6 @@
   "TXT_CODE_DOCKER_PROXY_UI_PREVIEW_NODE": "Preview node: {node}",
   "TXT_CODE_DOCKER_PROXY_UI_PREVIEW_SELECT": "Select a node or Docker instance to preview field paths.",
   "TXT_CODE_DOCKER_PROXY_UI_BATCH_HINT": "Connection and authentication are saved separately. Blank secret fields keep each target’s saved value unless you explicitly remove it.",
-  "TXT_CODE_DOCKER_PROXY_UI_API_URL_MISSING": "Set an HTTPS API URL, or keep the existing URL on each selected target."
+  "TXT_CODE_DOCKER_PROXY_UI_API_URL_MISSING": "Set an HTTPS API URL, or keep the existing URL on each selected target.",
+  "TXT_CODE_MUTEX_BUSY": "The server is busy finishing another request. Please retry in a moment."
 }

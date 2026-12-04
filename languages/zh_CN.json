@@ -3942,5 +3942,6 @@
   "TXT_CODE_DOCKER_PROXY_UI_PREVIEW_NODE": "预览节点：{node}",
   "TXT_CODE_DOCKER_PROXY_UI_PREVIEW_SELECT": "请选择一个节点或 Docker 实例后预览字段路径。",
   "TXT_CODE_DOCKER_PROXY_UI_BATCH_HINT": "连接与鉴权分别保存。秘密字段留空将保留各目标的原值，显式勾选清除时除外。",
-  "TXT_CODE_DOCKER_PROXY_UI_API_URL_MISSING": "请输入 HTTPS API 地址，或保留每个所选目标已有的地址。"
+  "TXT_CODE_DOCKER_PROXY_UI_API_URL_MISSING": "请输入 HTTPS API 地址，或保留每个所选目标已有的地址。",
+  "TXT_CODE_MUTEX_BUSY": "服务器正在处理其他操作，请稍后重试。"
 }

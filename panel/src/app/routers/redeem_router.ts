@@ -22,6 +22,17 @@ const router = new Router({ prefix: "/redeem" });
 // Mutating redeem storage must share one lock so a batch deletion cannot race
 // a redemption that has already validated its code.
 const REDEEM_MUTATION_LOCK = "redeem-storage";
+// Admin storage mutations only touch local storage, so they must never queue behind a
+// long-running redemption that is waiting on a daemon or an external platform.
+const REDEEM_ADMIN_LOCK_WAIT_MS = 20_000;
+// A redemption talks to a node and possibly an external platform; keep the lock hold
+// bounded so one stuck operation cannot freeze every other redeem request.
+const REDEEM_USE_LOCK_WAIT_MS = 45_000;
+
+const withAdminLock = <T>(fn: () => Promise<T>) =>
+  execWithMutexId(REDEEM_MUTATION_LOCK, fn, REDEEM_ADMIN_LOCK_WAIT_MS);
+const withRedeemLock = <T>(fn: () => Promise<T>) =>
+  execWithMutexId(REDEEM_MUTATION_LOCK, fn, REDEEM_USE_LOCK_WAIT_MS);
 
 function normalizePlanNetworkMode(value: unknown): string {
   const networkMode = (toText(value) || "bridge").trim();
@@ -99,7 +110,7 @@ router.get("/supply/:id", async (ctx: Koa.ParameterizedContext) => {
     nameSuffixType: plan.nameSuffixType
   });
 
-  const result = await execWithMutexId(REDEEM_MUTATION_LOCK, async () => redeemService.createBatch({
+  const result = await withAdminLock(async () => redeemService.createBatch({
     count,
     hours,
     maxUses: 1,
@@ -298,7 +309,7 @@ router.delete(
   permission({ level: ROLE.ADMIN }),
   async (ctx: Koa.ParameterizedContext) => {
     const batchId = toText(ctx.params.id) ?? "";
-    ctx.body = await execWithMutexId(REDEEM_MUTATION_LOCK, async () => {
+    ctx.body = await withAdminLock(async () => {
       const result = await redeemService.deleteBatch(batchId);
       logger.info(`[REDEEM] Admin ${ctx.session?.userName ?? "admin"} deleted unused batch ${batchId} (${result.deletedCount} codes)`);
       return result;
@@ -314,7 +325,7 @@ router.delete(
     const ids: string[] = ctx.request.body ?? [];
     if (!Array.isArray(ids)) throw new Error("Expected an array of code ids");
 
-    ctx.body = await execWithMutexId(REDEEM_MUTATION_LOCK, async () => {
+    ctx.body = await withAdminLock(async () => {
       for (const id of ids) await redeemService.deleteCode(id);
       return true;
     });
@@ -510,7 +521,7 @@ router.post(
 
     if (!username) throw new Error("Must be logged in to redeem a code");
 
-    const response = await execWithMutexId(REDEEM_MUTATION_LOCK, async () => {
+    const response = await withRedeemLock(async () => {
       // Validate the redeem code first; consume it only after instance operation succeeds.
       const redeemInfo = await redeemService.checkCode(code, userKey);
       if (!redeemInfo) {
