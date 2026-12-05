@@ -145,7 +145,7 @@ const suffixTypes = [
 const planColumns = computed(() => [
   { title: t("PLAN_COLUMN_NAME"), key: "name", dataIndex: "name", ellipsis: true },
   { title: t("PLAN_COLUMN_IMAGE"), key: "image", dataIndex: "image", ellipsis: true },
-  { title: t("PLAN_COLUMN_ACTIONS"), key: "actions", width: 300, align: "right" as const }
+  { title: t("PLAN_COLUMN_ACTIONS"), key: "actions", width: 240, align: "right" as const }
 ]);
 
 const loadData = async () => {
@@ -422,9 +422,6 @@ onMounted(() => {
                 <a-button type="primary" ghost @click="redeemManager?.openGenerate(record as RedeemPlanItem)">
                   {{ t("REDEEM_ADMIN_GENERATE") }}
                 </a-button>
-                <a-button type="link" @click="redeemManager?.openManage(record as RedeemPlanItem)">
-                  {{ t("REDEEM_ADMIN_MANAGE_CODES") }}
-                </a-button>
                 <a-dropdown
                   :open="openPlanActions === record.id"
                   :trigger="['click']"
@@ -442,6 +439,13 @@ onMounted(() => {
                       <a-button
                         v-if="openPlanActions === record.id"
                         :ref="focusPlanActions"
+                        type="text"
+                        block
+                        @click="closePlanActions(); redeemManager?.openManage(record as RedeemPlanItem)"
+                      >
+                        {{ t("REDEEM_ADMIN_MANAGE_CODES") }}
+                      </a-button>
+                      <a-button
                         type="text"
                         block
                         @click="closePlanActions(); openEditPlan(record as RedeemPlanItem)"
@@ -681,10 +685,9 @@ onMounted(() => {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  flex-wrap: wrap;
   gap: 8px;
-  /* Buttons wrap instead of forcing the table wider than its container. */
-  white-space: normal;
+  /* Two compact controls keep the row single-line; no wrapping, no tall rows. */
+  white-space: nowrap;
 }
 
 .plan-action-dropdown {
