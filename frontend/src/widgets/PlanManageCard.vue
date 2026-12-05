@@ -540,8 +540,9 @@ onMounted(() => {
           />
           <a-form layout="vertical">
             <a-form-item :label="t('PLAN_SUPPLY_API_ENDPOINT')">
-              <a-typography-text code class="supply-api-endpoint">{{ supplyApiEndpoint }}?count=100</a-typography-text>
+              <a-typography-text code class="supply-api-endpoint">{{ supplyApiEndpoint }}?count=100&days=30</a-typography-text>
               <a-typography-text type="secondary">{{ t("PLAN_SUPPLY_API_COUNT_HINT") }}</a-typography-text>
+              <a-typography-text type="secondary">{{ t("PLAN_SUPPLY_API_DURATION_HINT") }}</a-typography-text>
             </a-form-item>
             <a-form-item :label="t('PLAN_SUPPLY_API_AUTH')">
               <a-typography-text code>{{ t("PLAN_SUPPLY_API_AUTH_HEADER") }}</a-typography-text>

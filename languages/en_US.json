@@ -3789,7 +3789,7 @@
   "PLAN_SUPPLY_API_TOKEN_RESPONSE_ERROR": "The server did not return a supply token. Please try again.",
   "PLAN_SUPPLY_API": "Supply API",
   "PLAN_SUPPLY_API_TITLE": "Plan supply API",
-  "PLAN_SUPPLY_API_NEW_CODES_INFO": "Each request generates fresh codes. The supply API uses the plan's saved duration, or 24 hours for new plans.",
+  "PLAN_SUPPLY_API_NEW_CODES_INFO": "Each request issues new redeem codes. Pass hours=N or days=N to set the instance lifetime; omit it to use the plan duration.",
   "PLAN_SUPPLY_API_ENDPOINT": "Request URL",
   "PLAN_SUPPLY_API_AUTH": "Authorization header",
   "PLAN_SUPPLY_API_AUTH_HEADER": "Authorization: Bearer <token>",
@@ -3943,5 +3943,6 @@
   "TXT_CODE_DOCKER_PROXY_UI_PREVIEW_SELECT": "Select a node or Docker instance to preview field paths.",
   "TXT_CODE_DOCKER_PROXY_UI_BATCH_HINT": "Connection and authentication are saved separately. Blank secret fields keep each target’s saved value unless you explicitly remove it.",
   "TXT_CODE_DOCKER_PROXY_UI_API_URL_MISSING": "Set an HTTPS API URL, or keep the existing URL on each selected target.",
-  "TXT_CODE_MUTEX_BUSY": "The server is busy finishing another request. Please retry in a moment."
+  "TXT_CODE_MUTEX_BUSY": "The server is busy finishing another request. Please retry in a moment.",
+  "PLAN_SUPPLY_API_DURATION_HINT": "Duration: hours (1-876000) or days (1-36500), only one of them; the instance expires after that period once redeemed."
 }

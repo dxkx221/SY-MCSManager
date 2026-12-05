@@ -3789,7 +3789,7 @@
   "PLAN_SUPPLY_API_TOKEN_RESPONSE_ERROR": "服务器未返回供货密钥，请重试。",
   "PLAN_SUPPLY_API": "供货接口",
   "PLAN_SUPPLY_API_TITLE": "套餐供货接口",
-  "PLAN_SUPPLY_API_NEW_CODES_INFO": "每次请求都会生成新兑换码。供货接口沿用套餐原有时长，新套餐默认为 24 小时。",
+  "PLAN_SUPPLY_API_NEW_CODES_INFO": "每次请求都会生成新兑换码。用 hours=N 或 days=N 指定实例使用时长，不传则沿用套餐时长。",
   "PLAN_SUPPLY_API_ENDPOINT": "请求地址",
   "PLAN_SUPPLY_API_AUTH": "Authorization 请求头",
   "PLAN_SUPPLY_API_AUTH_HEADER": "Authorization: Bearer <密钥>",
@@ -3943,5 +3943,6 @@
   "TXT_CODE_DOCKER_PROXY_UI_PREVIEW_SELECT": "请选择一个节点或 Docker 实例后预览字段路径。",
   "TXT_CODE_DOCKER_PROXY_UI_BATCH_HINT": "连接与鉴权分别保存。秘密字段留空将保留各目标的原值，显式勾选清除时除外。",
   "TXT_CODE_DOCKER_PROXY_UI_API_URL_MISSING": "请输入 HTTPS API 地址，或保留每个所选目标已有的地址。",
-  "TXT_CODE_MUTEX_BUSY": "服务器正在处理其他操作，请稍后重试。"
+  "TXT_CODE_MUTEX_BUSY": "服务器正在处理其他操作，请稍后重试。",
+  "PLAN_SUPPLY_API_DURATION_HINT": "时长参数：hours（1-876000）或 days（1-36500），二者只能传一个；兑换后实例按该时长计算到期时间。"
 }

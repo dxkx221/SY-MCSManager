@@ -12,7 +12,7 @@ import {
 } from "../service/exchange_service";
 import { logger } from "../service/log";
 import redeemPlanService, { planToInstanceConfig, generateInstanceNickname, isolateRedeemDockerWorkspace } from "../service/redeem_plan_service";
-import { planDurationToHours } from "../entity/redeem_plan";
+import RedeemPlan, { planDurationToHours } from "../entity/redeem_plan";
 import redeemService from "../service/redeem_service";
 import { getUserUuid } from "../service/passport_service";
 import { execWithMutexId } from "../utils/sync";
@@ -64,6 +64,27 @@ function formatDuration(hours: number): string {
   return `${hours}小时`;
 }
 
+/**
+ * Duration for a supplier request: explicit override wins, otherwise the plan default.
+ * Returns NaN when the override is malformed so the caller can reject it.
+ */
+function resolveSupplyHours(
+  rawHours: unknown,
+  rawDays: unknown,
+  plan: RedeemPlan
+): number {
+  const hasHours = rawHours !== undefined && rawHours !== null && rawHours !== "";
+  const hasDays = rawDays !== undefined && rawDays !== null && rawDays !== "";
+  if (hasHours && hasDays) return NaN;
+  if (hasHours || hasDays) {
+    const value = Number(hasHours ? rawHours : rawDays);
+    const max = hasHours ? 876000 : 36500;
+    if (!Number.isSafeInteger(value) || value < 1 || value > max) return NaN;
+    return hasHours ? value : value * 24;
+  }
+  return planDurationToHours(plan);
+}
+
 // Public supplier endpoint: each request creates a fresh batch from the selected plan.
 // The consuming card platform expects a bare {"secrets": [...]} document, so this
 // route opts out of the panel's global {status, data, time} envelope.
@@ -94,10 +115,15 @@ router.get("/supply/:id", async (ctx: Koa.ParameterizedContext) => {
   }
 
   const count = Math.min(requestedCount, 500);
-  const hours = planDurationToHours(plan);
+  // Optional per-request duration. The card platform sells several durations from one
+  // plan, so the caller may override the plan default. The resulting redeem code (and
+  // therefore the instance lifetime) uses this value.
+  const hours = resolveSupplyHours(ctx.query.hours, ctx.query.days, plan);
   if (!Number.isFinite(hours) || hours <= 0) {
-    ctx.status = 500;
-    ctx.body = JSON.stringify({ error: "Plan duration is invalid" });
+    ctx.status = 400;
+    ctx.body = JSON.stringify({
+      error: "Duration is invalid, use hours (1-876000) or days (1-36500)"
+    });
     return;
   }
 
@@ -125,7 +151,9 @@ router.get("/supply/:id", async (ctx: Koa.ParameterizedContext) => {
   // Strip any stray whitespace: the platform treats codes as opaque literals.
   ctx.status = 200;
   ctx.body = JSON.stringify({ secrets: result.codes.map((code) => String(code).trim()) });
-  logger.info(`[REDEEM] Supplier API issued ${result.codes.length} new code(s) for plan ${plan.id}`);
+  logger.info(
+    `[REDEEM] Supplier API issued ${result.codes.length} new code(s) for plan ${plan.id} (${formatDuration(hours)})`
+  );
 });
 // ─── Admin endpoints ────────────────────────────────────────────────
 

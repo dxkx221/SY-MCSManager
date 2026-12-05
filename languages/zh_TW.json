@@ -3464,5 +3464,7 @@
   "TXT_CODE_INSTANCE_LIST_STALE": "重新整理失敗，正在自動重試（目前顯示上次資料）",
   "TXT_CODE_USER_IMPORT_ACCOUNTS": "匯入帳號資料",
   "TXT_CODE_USER_EXPORT_ACCOUNTS": "匯出帳號資料",
-  "TXT_CODE_MUTEX_BUSY": "伺服器正在處理其他操作，請稍後重試。"
+  "TXT_CODE_MUTEX_BUSY": "伺服器正在處理其他操作，請稍後重試。",
+  "PLAN_SUPPLY_API_NEW_CODES_INFO": "每次請求都會產生新兌換碼。用 hours=N 或 days=N 指定實例使用時長，不傳則沿用套餐時長。",
+  "PLAN_SUPPLY_API_DURATION_HINT": "時長參數：hours（1-876000）或 days（1-36500），兩者只能傳一個；兌換後實例依該時長計算到期時間。"
 }
