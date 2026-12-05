@@ -3476,5 +3476,8 @@
   "PLAN_SUPPLY_API_DURATION_PERMANENT": "永久",
   "PLAN_SUPPLY_API_DURATION_SAVE": "儲存時長",
   "PLAN_SUPPLY_API_DURATION_SAVED": "供貨時長已儲存",
-  "PLAN_SUPPLY_API_DURATION_CURRENT": "這裡設定的是供貨介面產生兌換碼時使用的實例時長；請求帶 hours/days 時以請求為準。"
+  "PLAN_SUPPLY_API_DURATION_CURRENT": "這裡設定的是供貨介面產生兌換碼時使用的實例時長；請求帶 hours/days 時以請求為準。",
+  "PLAN_COLUMN_NAME": "名稱",
+  "PLAN_COLUMN_IMAGE": "鏡像",
+  "PLAN_COLUMN_ACTIONS": "操作"
 }

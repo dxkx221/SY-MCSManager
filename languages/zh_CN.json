@@ -3954,5 +3954,8 @@
   "PLAN_SUPPLY_API_DURATION_PERMANENT": "永久",
   "PLAN_SUPPLY_API_DURATION_SAVE": "保存时长",
   "PLAN_SUPPLY_API_DURATION_SAVED": "供货时长已保存",
-  "PLAN_SUPPLY_API_DURATION_CURRENT": "这里设置的是供货接口生成兑换码时使用的实例时长；请求里带 hours/days 时以请求为准。"
+  "PLAN_SUPPLY_API_DURATION_CURRENT": "这里设置的是供货接口生成兑换码时使用的实例时长；请求里带 hours/days 时以请求为准。",
+  "PLAN_COLUMN_NAME": "名称",
+  "PLAN_COLUMN_IMAGE": "镜像",
+  "PLAN_COLUMN_ACTIONS": "操作"
 }

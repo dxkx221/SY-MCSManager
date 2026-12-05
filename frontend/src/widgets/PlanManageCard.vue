@@ -17,6 +17,7 @@ import { reportErrorMsg } from "@/tools/validator";
 import { computed, onMounted, ref, type ComponentPublicInstance } from "vue";
 import { ApiOutlined, DeleteOutlined, DownOutlined, EditOutlined } from "@ant-design/icons-vue";
 import { t } from "@/lang/i18n";
+import { useScreen } from "@/hooks/useScreen";
 import RedeemCodeManageCard from "./RedeemCodeManageCard.vue";
 import DockerDeploymentFields from "./redeem/DockerDeploymentFields.vue";
 
@@ -24,7 +25,9 @@ const props = defineProps<{
   card: LayoutCard;
   embedded?: boolean;
   initialRedeemTab?: "codes" | "batches";
-}>();
+}>()
+
+const { isPhone } = useScreen();
 
 // ─── 套餐列表 ───
 const plans = ref<RedeemPlanItem[]>([]);
@@ -137,11 +140,13 @@ const suffixTypes = [
   { label: "随机小写字母 (6位)", value: "random" }
 ];
 
-const planColumns = [
-  { title: "名称", key: "name", dataIndex: "name" },
-  { title: "镜像", key: "image", dataIndex: "image" },
-  { title: "操作", key: "actions" }
-];
+// Columns wrap/truncate inside the card: the table must fill the available width
+// instead of growing to its content and forcing a horizontal scrollbar.
+const planColumns = computed(() => [
+  { title: t("PLAN_COLUMN_NAME"), key: "name", dataIndex: "name", ellipsis: true },
+  { title: t("PLAN_COLUMN_IMAGE"), key: "image", dataIndex: "image", ellipsis: true },
+  { title: t("PLAN_COLUMN_ACTIONS"), key: "actions", width: 300, align: "right" as const }
+]);
 
 const loadData = async () => {
   plansLoading.value = true;
@@ -402,7 +407,7 @@ onMounted(() => {
         </div>
 
         <a-table
-          :scroll="{ x: 'max-content' }"
+          :scroll="isPhone ? { x: 720 } : undefined"
           :columns="planColumns"
           :data-source="plans"
           :loading="plansLoading"
@@ -673,8 +678,11 @@ onMounted(() => {
 .plan-row-actions {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 8px;
-  white-space: nowrap;
+  /* Buttons wrap instead of forcing the table wider than its container. */
+  white-space: normal;
 }
 
 .plan-action-dropdown {

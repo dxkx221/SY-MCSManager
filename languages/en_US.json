@@ -3954,5 +3954,8 @@
   "PLAN_SUPPLY_API_DURATION_PERMANENT": "Permanent",
   "PLAN_SUPPLY_API_DURATION_SAVE": "Save duration",
   "PLAN_SUPPLY_API_DURATION_SAVED": "Supply duration saved",
-  "PLAN_SUPPLY_API_DURATION_CURRENT": "Applies to codes issued by the supply API. An explicit hours/days request parameter still takes precedence."
+  "PLAN_SUPPLY_API_DURATION_CURRENT": "Applies to codes issued by the supply API. An explicit hours/days request parameter still takes precedence.",
+  "PLAN_COLUMN_NAME": "Name",
+  "PLAN_COLUMN_IMAGE": "Image",
+  "PLAN_COLUMN_ACTIONS": "Actions"
 }
