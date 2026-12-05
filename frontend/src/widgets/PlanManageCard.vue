@@ -152,7 +152,9 @@ const loadData = async () => {
   plansLoading.value = true;
   try {
     const planRes = await listRedeemPlans().execute({ forceRequest: true });
-    plans.value = planRes.value ?? [];
+    // A non-array response (for example the single plan returned by a PUT) would make
+    // the table render one empty row, so only accept lists here.
+    plans.value = Array.isArray(planRes.value) ? planRes.value : [];
   } catch (err: any) {
     plans.value = [];
     reportErrorMsg(err);

@@ -494,40 +494,45 @@ router.put(
   }),
   async (ctx: Koa.ParameterizedContext) => {
     const id = toText(ctx.request.body.id) ?? "";
-    const result = redeemPlanService.updatePlan(id, {
-      name: ctx.request.body.name != null ? toText(ctx.request.body.name) ?? undefined : undefined,
-      // The current editor omits duration; older API clients can still update it.
-      ...(ctx.request.body.durationUnit != null && {
-        durationUnit: toText(ctx.request.body.durationUnit) ?? undefined
-      }),
-      ...(ctx.request.body.durationValue != null && {
-        durationValue: toNumber(ctx.request.body.durationValue) ?? undefined
-      }),
-      ...(ctx.request.body.supplyDurationUnit != null || ctx.request.body.supplyDurationValue != null
-        ? normalizeSupplyDuration(ctx.request.body.supplyDurationUnit, ctx.request.body.supplyDurationValue)
-        : {}),
-      productId: ctx.request.body.productId != null ? toNumber(ctx.request.body.productId) ?? undefined : undefined,
-      daemonId: ctx.request.body.daemonId != null ? toText(ctx.request.body.daemonId) ?? undefined : undefined,
-      image: ctx.request.body.image != null ? toText(ctx.request.body.image) ?? undefined : undefined,
-      memory: ctx.request.body.memory != null ? toNumber(ctx.request.body.memory) ?? undefined : undefined,
-      cpu: ctx.request.body.cpu != null ? toNumber(ctx.request.body.cpu) ?? undefined : undefined,
-      networkMode: ctx.request.body.networkMode != null
-        ? normalizePlanNetworkMode(ctx.request.body.networkMode)
-        : undefined,
-      portsEnabled: ctx.request.body.portsEnabled != null ? !!ctx.request.body.portsEnabled : undefined,
-      ports: ctx.request.body.ports != null ? toText(ctx.request.body.ports) ?? undefined : undefined,
-      extraVolumes: ctx.request.body.extraVolumes != null ? normalizePlanExtraVolumes(ctx.request.body.extraVolumes) : undefined,
-      envEnabled: ctx.request.body.envEnabled != null ? !!ctx.request.body.envEnabled : undefined,
-      env: ctx.request.body.env != null ? toText(ctx.request.body.env) ?? undefined : undefined,
-      startupCmd: ctx.request.body.startupCmd != null ? toText(ctx.request.body.startupCmd) ?? undefined : undefined,
-      stopCmd: ctx.request.body.stopCmd != null ? toText(ctx.request.body.stopCmd) ?? undefined : undefined,
-      cwd: ctx.request.body.cwd != null ? toText(ctx.request.body.cwd) ?? undefined : undefined,
-      maxSpace: ctx.request.body.maxSpace != null ? toNumber(ctx.request.body.maxSpace) ?? undefined : undefined,
-      namePrefix: ctx.request.body.namePrefix != null ? toText(ctx.request.body.namePrefix) ?? undefined : undefined,
-      nameSuffixType: ctx.request.body.nameSuffixType != null ? toText(ctx.request.body.nameSuffixType) ?? undefined : undefined,
-      nameSuffixValue: ctx.request.body.nameSuffixValue != null ? toText(ctx.request.body.nameSuffixValue) ?? undefined : undefined,
-      note: ctx.request.body.note != null ? toText(ctx.request.body.note) ?? undefined : undefined
-    });
+    // Only forward the fields the caller actually sent: spreading undefined values
+    // would overwrite stored plan fields with undefined.
+    const body = ctx.request.body as Record<string, unknown>;
+    const updates: Record<string, unknown> = {};
+    const setText = (key: string) => {
+      if (body[key] != null) updates[key] = toText(body[key]);
+    };
+    const setNumber = (key: string) => {
+      if (body[key] != null) updates[key] = toNumber(body[key]);
+    };
+    const setBoolean = (key: string) => {
+      if (body[key] != null) updates[key] = !!body[key];
+    };
+    if (body.name != null) updates.name = toText(body.name) ?? "";
+    if (body.durationUnit != null) updates.durationUnit = toText(body.durationUnit) ?? "hour";
+    if (body.durationValue != null) updates.durationValue = toNumber(body.durationValue) ?? 24;
+    if (body.supplyDurationUnit != null || body.supplyDurationValue != null) {
+      Object.assign(updates, normalizeSupplyDuration(body.supplyDurationUnit, body.supplyDurationValue));
+    }
+    setNumber("productId");
+    setText("daemonId");
+    setText("image");
+    setNumber("memory");
+    setNumber("cpu");
+    if (body.networkMode != null) updates.networkMode = normalizePlanNetworkMode(body.networkMode);
+    setBoolean("portsEnabled");
+    setText("ports");
+    if (body.extraVolumes != null) updates.extraVolumes = normalizePlanExtraVolumes(body.extraVolumes);
+    setBoolean("envEnabled");
+    setText("env");
+    setText("startupCmd");
+    setText("stopCmd");
+    setText("cwd");
+    setNumber("maxSpace");
+    setText("namePrefix");
+    setText("nameSuffixType");
+    setText("nameSuffixValue");
+    setText("note");
+    const result = redeemPlanService.updatePlan(id, updates);
     if (!result) throw new Error("Plan not found");
     ctx.body = redeemPlanService.getClientPlan(result);
   }

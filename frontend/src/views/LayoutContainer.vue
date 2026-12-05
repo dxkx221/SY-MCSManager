@@ -209,6 +209,16 @@ const getAdaptiveSpan = (width: number, breakpoint: "md" | "lg" | "xl" | "xxl") 
   opacity: 1;
 }
 
+/* The app shell is no longer capped at a fixed width, so keep a small gutter
+   instead of letting tables touch the window edge. */
+@media (min-width: 993px) {
+  .main-layout-container {
+    padding-left: clamp(12px, 1.2vw, 24px);
+    padding-right: clamp(12px, 1.2vw, 24px);
+    box-sizing: border-box;
+  }
+}
+
 .layout-empty-state {
   display: grid;
   place-items: center;

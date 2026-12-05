@@ -155,7 +155,13 @@ class RedeemPlanService {
   updatePlan(id: string, updates: Partial<Omit<RedeemPlan, "id" | "createdAt" | "createdBy" | "supplyApiTokenHash">>): RedeemPlan | null {
     const idx = this.plans.findIndex((p) => p.id === id);
     if (idx === -1) return null;
-    this.plans[idx] = { ...this.plans[idx], ...updates };
+    // A partial update must not erase fields the caller did not send: spreading
+    // undefined values would overwrite name/image/etc. with undefined.
+    const defined: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(updates)) {
+      if (value !== undefined) defined[key] = value;
+    }
+    this.plans[idx] = { ...this.plans[idx], ...defined };
     this.save();
     return this.plans[idx];
   }
