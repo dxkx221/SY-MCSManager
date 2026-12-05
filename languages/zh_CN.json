@@ -3944,5 +3944,15 @@
   "TXT_CODE_DOCKER_PROXY_UI_BATCH_HINT": "连接与鉴权分别保存。秘密字段留空将保留各目标的原值，显式勾选清除时除外。",
   "TXT_CODE_DOCKER_PROXY_UI_API_URL_MISSING": "请输入 HTTPS API 地址，或保留每个所选目标已有的地址。",
   "TXT_CODE_MUTEX_BUSY": "服务器正在处理其他操作，请稍后重试。",
-  "PLAN_SUPPLY_API_DURATION_HINT": "时长参数：hours（1-876000）或 days（1-36500），二者只能传一个；兑换后实例按该时长计算到期时间。"
+  "PLAN_SUPPLY_API_DURATION_HINT": "时长参数：hours（1-876000）或 days（1-36500），二者只能传一个；兑换后实例按该时长计算到期时间。",
+  "PLAN_SUPPLY_API_DURATION_TITLE": "供货实例时长",
+  "PLAN_SUPPLY_API_DURATION_INHERIT": "沿用套餐时长",
+  "PLAN_SUPPLY_API_DURATION_HOUR": "小时",
+  "PLAN_SUPPLY_API_DURATION_DAY": "天",
+  "PLAN_SUPPLY_API_DURATION_MONTH": "月",
+  "PLAN_SUPPLY_API_DURATION_YEAR": "年",
+  "PLAN_SUPPLY_API_DURATION_PERMANENT": "永久",
+  "PLAN_SUPPLY_API_DURATION_SAVE": "保存时长",
+  "PLAN_SUPPLY_API_DURATION_SAVED": "供货时长已保存",
+  "PLAN_SUPPLY_API_DURATION_CURRENT": "这里设置的是供货接口生成兑换码时使用的实例时长；请求里带 hours/days 时以请求为准。"
 }

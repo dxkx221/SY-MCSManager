@@ -189,6 +189,8 @@ export interface RedeemPlanItem {
   createdBy: string;
   createdAt: number;
   supplyApiEnabled?: boolean;
+  supplyDurationUnit?: string;
+  supplyDurationValue?: number;
 }
 
 export const listRedeemPlans = useDefineApi<

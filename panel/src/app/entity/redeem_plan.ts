@@ -43,20 +43,40 @@ export default class RedeemPlan {
   createdBy: string = "";
   createdAt: number = 0;
 
+  // Supply-API duration override: empty/0 means "inherit the plan duration".
+  supplyDurationUnit: string = "";
+  supplyDurationValue: number = 0;
+
   // Only a hash is stored; plaintext tokens are returned once on rotation.
   supplyApiTokenHash: string = "";
 }
 
-/** Convert duration unit + value to total hours */
-export function planDurationToHours(plan: RedeemPlan): number {
-  switch (plan.durationUnit) {
-    case "day":    return plan.durationValue * 24;
-    case "month":  return plan.durationValue * 30 * 24;
-    case "year":   return plan.durationValue * 365 * 24;
+/** Convert a duration unit + value pair to total hours */
+export function durationToHours(unit: string, value: number): number {
+  switch (unit) {
+    case "day":    return value * 24;
+    case "month":  return value * 30 * 24;
+    case "year":   return value * 365 * 24;
     case "permanent": return 876000; // 100 years
     case "hour":
-    default:       return plan.durationValue;
+    default:       return value;
   }
+}
+
+/** Convert duration unit + value to total hours */
+export function planDurationToHours(plan: RedeemPlan): number {
+  return durationToHours(plan.durationUnit, plan.durationValue);
+}
+
+/**
+ * Duration applied to codes created through the supply API: the plan-level override
+ * wins when configured, otherwise the plan duration is used.
+ */
+export function planSupplyDurationHours(plan: RedeemPlan): number {
+  if (plan.supplyDurationUnit && plan.supplyDurationValue > 0) {
+    return durationToHours(plan.supplyDurationUnit, plan.supplyDurationValue);
+  }
+  return planDurationToHours(plan);
 }
 
 /** Format duration for display */

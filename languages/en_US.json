@@ -3944,5 +3944,15 @@
   "TXT_CODE_DOCKER_PROXY_UI_BATCH_HINT": "Connection and authentication are saved separately. Blank secret fields keep each target’s saved value unless you explicitly remove it.",
   "TXT_CODE_DOCKER_PROXY_UI_API_URL_MISSING": "Set an HTTPS API URL, or keep the existing URL on each selected target.",
   "TXT_CODE_MUTEX_BUSY": "The server is busy finishing another request. Please retry in a moment.",
-  "PLAN_SUPPLY_API_DURATION_HINT": "Duration: hours (1-876000) or days (1-36500), only one of them; the instance expires after that period once redeemed."
+  "PLAN_SUPPLY_API_DURATION_HINT": "Duration: hours (1-876000) or days (1-36500), only one of them; the instance expires after that period once redeemed.",
+  "PLAN_SUPPLY_API_DURATION_TITLE": "Supply instance duration",
+  "PLAN_SUPPLY_API_DURATION_INHERIT": "Use plan duration",
+  "PLAN_SUPPLY_API_DURATION_HOUR": "Hour",
+  "PLAN_SUPPLY_API_DURATION_DAY": "Day",
+  "PLAN_SUPPLY_API_DURATION_MONTH": "Month",
+  "PLAN_SUPPLY_API_DURATION_YEAR": "Year",
+  "PLAN_SUPPLY_API_DURATION_PERMANENT": "Permanent",
+  "PLAN_SUPPLY_API_DURATION_SAVE": "Save duration",
+  "PLAN_SUPPLY_API_DURATION_SAVED": "Supply duration saved",
+  "PLAN_SUPPLY_API_DURATION_CURRENT": "Applies to codes issued by the supply API. An explicit hours/days request parameter still takes precedence."
 }

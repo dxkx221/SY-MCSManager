@@ -3466,5 +3466,15 @@
   "TXT_CODE_USER_EXPORT_ACCOUNTS": "匯出帳號資料",
   "TXT_CODE_MUTEX_BUSY": "伺服器正在處理其他操作，請稍後重試。",
   "PLAN_SUPPLY_API_NEW_CODES_INFO": "每次請求都會產生新兌換碼。用 hours=N 或 days=N 指定實例使用時長，不傳則沿用套餐時長。",
-  "PLAN_SUPPLY_API_DURATION_HINT": "時長參數：hours（1-876000）或 days（1-36500），兩者只能傳一個；兌換後實例依該時長計算到期時間。"
+  "PLAN_SUPPLY_API_DURATION_HINT": "時長參數：hours（1-876000）或 days（1-36500），兩者只能傳一個；兌換後實例依該時長計算到期時間。",
+  "PLAN_SUPPLY_API_DURATION_TITLE": "供貨實例時長",
+  "PLAN_SUPPLY_API_DURATION_INHERIT": "沿用套餐時長",
+  "PLAN_SUPPLY_API_DURATION_HOUR": "小時",
+  "PLAN_SUPPLY_API_DURATION_DAY": "天",
+  "PLAN_SUPPLY_API_DURATION_MONTH": "月",
+  "PLAN_SUPPLY_API_DURATION_YEAR": "年",
+  "PLAN_SUPPLY_API_DURATION_PERMANENT": "永久",
+  "PLAN_SUPPLY_API_DURATION_SAVE": "儲存時長",
+  "PLAN_SUPPLY_API_DURATION_SAVED": "供貨時長已儲存",
+  "PLAN_SUPPLY_API_DURATION_CURRENT": "這裡設定的是供貨介面產生兌換碼時使用的實例時長；請求帶 hours/days 時以請求為準。"
 }

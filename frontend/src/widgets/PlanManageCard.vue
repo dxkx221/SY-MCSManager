@@ -59,6 +59,54 @@ const showSupplySettings = ref(false);
 const supplyPlan = ref<RedeemPlanItem | null>(null);
 const supplyToken = ref("");
 const supplyTokenLoading = ref(false);
+const supplyDurationSaving = ref(false);
+const supplyDurationUnit = ref("");
+const supplyDurationValue = ref(1);
+
+const supplyDurationOptions = [
+  { label: t("PLAN_SUPPLY_API_DURATION_INHERIT"), value: "" },
+  { label: t("PLAN_SUPPLY_API_DURATION_HOUR"), value: "hour" },
+  { label: t("PLAN_SUPPLY_API_DURATION_DAY"), value: "day" },
+  { label: t("PLAN_SUPPLY_API_DURATION_MONTH"), value: "month" },
+  { label: t("PLAN_SUPPLY_API_DURATION_YEAR"), value: "year" },
+  { label: t("PLAN_SUPPLY_API_DURATION_PERMANENT"), value: "permanent" }
+];
+
+const syncSupplyDuration = (plan: RedeemPlanItem | null) => {
+  supplyDurationUnit.value = plan?.supplyDurationUnit || "";
+  supplyDurationValue.value = plan?.supplyDurationValue && plan.supplyDurationValue > 0
+    ? plan.supplyDurationValue
+    : 1;
+};
+
+const handleSaveSupplyDuration = async () => {
+  if (!supplyPlan.value) return;
+  const unit = supplyDurationUnit.value;
+  const value = unit && unit !== "permanent" ? Number(supplyDurationValue.value) : 0;
+  if (unit && unit !== "permanent" && (!Number.isInteger(value) || value < 1)) {
+    message.warning(t("REDEEM_ADMIN_DURATION_INVALID"));
+    return;
+  }
+  supplyDurationSaving.value = true;
+  try {
+    await updateRedeemPlan().execute({
+      data: {
+        id: supplyPlan.value.id,
+        supplyDurationUnit: unit,
+        supplyDurationValue: value
+      },
+      forceRequest: true
+    });
+    supplyPlan.value.supplyDurationUnit = unit;
+    supplyPlan.value.supplyDurationValue = value;
+    message.success(t("PLAN_SUPPLY_API_DURATION_SAVED"));
+    await loadData();
+  } catch (err: any) {
+    reportErrorMsg(err);
+  } finally {
+    supplyDurationSaving.value = false;
+  }
+};
 const supplyApiEndpoint = computed(() => supplyPlan.value
   ? window.location.origin + "/api/redeem/supply/" + encodeURIComponent(supplyPlan.value.id)
   : "");
@@ -193,6 +241,7 @@ const parseExtraVolumes = (raw: string): string[] | null => {
 const openSupplySettings = (plan: RedeemPlanItem) => {
   supplyPlan.value = plan;
   supplyToken.value = "";
+  syncSupplyDuration(plan);
   showSupplySettings.value = true;
 };
 
@@ -552,6 +601,29 @@ onMounted(() => {
                 <a-input :value="supplyToken" readonly />
                 <a-button @click="copySupplyToken">{{ t("PLAN_SUPPLY_API_COPY") }}</a-button>
               </div>
+            </a-form-item>
+            <a-form-item :label="t('PLAN_SUPPLY_API_DURATION_TITLE')">
+              <a-space wrap>
+                <a-select
+                  v-model:value="supplyDurationUnit"
+                  :options="supplyDurationOptions"
+                  style="min-width: 160px"
+                />
+                <a-input-number
+                  v-if="supplyDurationUnit && supplyDurationUnit !== 'permanent'"
+                  v-model:value="supplyDurationValue"
+                  :min="1"
+                  :max="100000"
+                  :precision="0"
+                  style="width: 120px"
+                />
+                <a-button type="primary" ghost :loading="supplyDurationSaving" @click="handleSaveSupplyDuration">
+                  {{ t("PLAN_SUPPLY_API_DURATION_SAVE") }}
+                </a-button>
+              </a-space>
+              <a-typography-text type="secondary">
+                {{ t("PLAN_SUPPLY_API_DURATION_CURRENT") }}
+              </a-typography-text>
             </a-form-item>
             <a-tag v-if="supplyPlan?.supplyApiEnabled" color="green">{{ t("PLAN_SUPPLY_API_ACTIVE") }}</a-tag>
             <a-space wrap>

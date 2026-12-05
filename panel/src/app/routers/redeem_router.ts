@@ -12,7 +12,7 @@ import {
 } from "../service/exchange_service";
 import { logger } from "../service/log";
 import redeemPlanService, { planToInstanceConfig, generateInstanceNickname, isolateRedeemDockerWorkspace } from "../service/redeem_plan_service";
-import RedeemPlan, { planDurationToHours } from "../entity/redeem_plan";
+import RedeemPlan, { planDurationToHours, planSupplyDurationHours } from "../entity/redeem_plan";
 import redeemService from "../service/redeem_service";
 import { getUserUuid } from "../service/passport_service";
 import { execWithMutexId } from "../utils/sync";
@@ -64,6 +64,20 @@ function formatDuration(hours: number): string {
   return `${hours}小时`;
 }
 
+/** Validate the optional supply-API duration override saved on a plan. */
+function normalizeSupplyDuration(unit: unknown, value: unknown) {
+  const rawUnit = toText(unit) ?? "";
+  if (!rawUnit) return { supplyDurationUnit: "", supplyDurationValue: 0 };
+  const allowed = ["hour", "day", "month", "year", "permanent"];
+  if (!allowed.includes(rawUnit)) throw new Error("Invalid supply duration unit");
+  if (rawUnit === "permanent") return { supplyDurationUnit: rawUnit, supplyDurationValue: 1 };
+  const numeric = toNumber(value) ?? 0;
+  if (!Number.isSafeInteger(numeric) || numeric < 1 || numeric > 100000) {
+    throw new Error("Invalid supply duration value");
+  }
+  return { supplyDurationUnit: rawUnit, supplyDurationValue: numeric };
+}
+
 /**
  * Duration for a supplier request: explicit override wins, otherwise the plan default.
  * Returns NaN when the override is malformed so the caller can reject it.
@@ -82,7 +96,7 @@ function resolveSupplyHours(
     if (!Number.isSafeInteger(value) || value < 1 || value > max) return NaN;
     return hasHours ? value : value * 24;
   }
-  return planDurationToHours(plan);
+  return planSupplyDurationHours(plan);
 }
 
 // Public supplier endpoint: each request creates a fresh batch from the selected plan.
@@ -456,6 +470,7 @@ router.post(
       stopCmd: toText(ctx.request.body.stopCmd) ?? "",
       cwd: toText(ctx.request.body.cwd) ?? "",
       maxSpace: toNumber(ctx.request.body.maxSpace) ?? 0,
+      ...normalizeSupplyDuration(ctx.request.body.supplyDurationUnit, ctx.request.body.supplyDurationValue),
       namePrefix: toText(ctx.request.body.namePrefix) ?? "",
       nameSuffixType: toText(ctx.request.body.nameSuffixType) || "userhash",
       nameSuffixValue: toText(ctx.request.body.nameSuffixValue) ?? "",
@@ -488,6 +503,9 @@ router.put(
       ...(ctx.request.body.durationValue != null && {
         durationValue: toNumber(ctx.request.body.durationValue) ?? undefined
       }),
+      ...(ctx.request.body.supplyDurationUnit != null || ctx.request.body.supplyDurationValue != null
+        ? normalizeSupplyDuration(ctx.request.body.supplyDurationUnit, ctx.request.body.supplyDurationValue)
+        : {}),
       productId: ctx.request.body.productId != null ? toNumber(ctx.request.body.productId) ?? undefined : undefined,
       daemonId: ctx.request.body.daemonId != null ? toText(ctx.request.body.daemonId) ?? undefined : undefined,
       image: ctx.request.body.image != null ? toText(ctx.request.body.image) ?? undefined : undefined,
