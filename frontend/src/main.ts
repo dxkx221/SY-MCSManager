@@ -5,6 +5,37 @@ import { setAppLoadingError, setLoadingTitle } from "./tools/dom";
 import { initIOSViewport } from "./tools/iosViewport";
 import { applyPerfLite } from "./tools/perfLite";
 
+/**
+ * 部署切换时，旧首页可能去取一个已经被替换掉的分块（或网络瞬断），
+ * 表现为 "Failed to fetch dynamically imported module"。
+ * 这类错误只需要重新加载一次就能恢复，不应该把用户留在报错页。
+ * 用 sessionStorage 记一次标记，避免和 CDN/网络故障形成无限刷新。
+ */
+const RELOAD_FLAG = "mcsm:chunk-reload";
+
+function reloadOnceForChunkError(): boolean {
+  try {
+    if (sessionStorage.getItem(RELOAD_FLAG) === "1") return false;
+    sessionStorage.setItem(RELOAD_FLAG, "1");
+  } catch {
+    return false;
+  }
+  window.location.reload();
+  return true;
+}
+
+function clearChunkReloadFlag() {
+  try {
+    sessionStorage.removeItem(RELOAD_FLAG);
+  } catch {
+    // Private mode or storage disabled: nothing to clean up.
+  }
+}
+
+window.addEventListener("vite:preloadError", (event) => {
+  if (reloadOnceForChunkError()) event.preventDefault();
+});
+
 function handleLoadingError(error: any) {
   console.error("Init app error:", error);
   const errorMessage = String(error?.message || error);
@@ -39,7 +70,12 @@ async function initApp() {
     // 那时 initI18n() 还没创建实例，会直接抛 "Cannot read properties of undefined"。
     const module = await import("./mount");
     await module.mountApp();
+    clearChunkReloadFlag();
   } catch (error: any) {
+    const message = String(error?.message || error);
+    if (/Failed to fetch dynamically imported module|Importing a module script failed|dynamically imported module/i.test(message)) {
+      if (reloadOnceForChunkError()) return;
+    }
     handleLoadingError(error);
   }
 }
