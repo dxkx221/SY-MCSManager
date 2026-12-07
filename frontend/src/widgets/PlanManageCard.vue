@@ -413,6 +413,12 @@ onMounted(() => {
           :columns="planColumns"
           :data-source="plans"
           :loading="plansLoading"
+          :pagination="{
+            pageSize: 20,
+            hideOnSinglePage: false,
+            showSizeChanger: false,
+            size: isPhone ? 'small' : 'default'
+          }"
           row-key="id"
           size="small"
         >
